@@ -44,10 +44,9 @@
 
     <div class="header-right">
       <div
-        v-if="rateLimit?.graphql || rateLimit?.core"
-        class="rate-gauges"
-        :class="{ 'is-low': isRateLimitLow }"
-        aria-label="GitHub API rate limits"
+        v-if="isRateLimitLow && (rateLimit?.graphql || rateLimit?.core)"
+        class="rate-gauges is-low"
+        aria-label="Low GitHub API rate limit warning"
       >
         <span
           v-if="rateLimit?.graphql"
@@ -65,36 +64,15 @@
         </span>
       </div>
 
-      <div class="poll-select-wrap">
-        <label for="poll-interval-select" class="visually-hidden">Polling interval</label>
-        <select
-          id="poll-interval-select"
-          class="header-select mono-num"
-          :value="pollIntervalMs"
-          @change="onPollChange"
-        >
-          <option :value="60000">60s poll</option>
-          <option :value="120000">120s poll</option>
-          <option :value="300000">5m poll</option>
-        </select>
-      </div>
-
       <button
-        v-if="notificationMode !== 'unsupported'"
         type="button"
-        class="header-btn alerts-btn"
-        :class="{ active: notificationMode === 'on' }"
-        :aria-pressed="notificationMode === 'on' ? 'true' : 'false'"
-        :aria-label="notificationButtonLabel"
-        :title="notificationButtonTitle"
-        :disabled="notificationMode === 'denied'"
-        @click="$emit('toggleNotifications')"
+        class="header-btn ship-radar-btn"
+        aria-label="Open Ship / Deploy Radar"
+        title="View merged PRs not yet shipped in a release or tag"
+        @click="$emit('openShipRadar')"
       >
-        <CarbonIcon
-          :name="notificationMode === 'on' ? 'checkmark-filled' : 'warning-alt'"
-          :size="14"
-        />
-        <span class="btn-label">{{ notificationMode === 'on' ? 'Alerts on' : 'Alerts' }}</span>
+        <CarbonIcon name="launch" :size="14" />
+        <span class="btn-label">Ship Radar</span>
       </button>
 
       <button
@@ -112,16 +90,6 @@
 
       <button
         type="button"
-        class="header-btn"
-        :aria-label="themeButtonLabel"
-        @click="$emit('toggleTheme')"
-      >
-        <CarbonIcon :name="resolvedTheme === 'dark' ? 'sun' : 'moon'" :size="15" />
-        <span class="btn-label">{{ resolvedTheme === 'dark' ? 'Light' : 'Dark' }}</span>
-      </button>
-
-      <button
-        type="button"
         class="header-btn refresh-btn"
         :aria-disabled="isRefreshing ? 'true' : undefined"
         aria-keyshortcuts="r"
@@ -135,12 +103,142 @@
         />
         <span>Refresh</span>
       </button>
+
+      <div class="header-settings-wrap">
+        <button
+          :id="settingsTriggerId"
+          ref="settingsTriggerRef"
+          type="button"
+          class="header-btn settings-trigger-btn"
+          :class="{ active: settingsOpen }"
+          aria-haspopup="dialog"
+          :aria-expanded="settingsOpen ? 'true' : 'false'"
+          :aria-controls="settingsPopoverId"
+          aria-label="Dashboard settings"
+          title="Polling, theme, alerts, and API quota"
+          @pointerdown="onSettingsPointerDown"
+          @click="onSettingsClick"
+        >
+          <CarbonIcon :name="resolvedTheme === 'dark' ? 'moon' : 'sun'" :size="14" />
+          <span class="btn-label">Settings</span>
+          <span
+            v-if="notificationMode === 'on'"
+            class="settings-active-dot"
+            aria-hidden="true"
+          ></span>
+          <CarbonIcon name="chevron-down" :size="12" />
+        </button>
+
+        <div
+          :id="settingsPopoverId"
+          ref="settingsPopoverRef"
+          popover="auto"
+          role="dialog"
+          aria-label="Dashboard settings"
+          class="header-settings-popover"
+          :class="{ 'fallback-open': settingsFallbackOpen }"
+          @toggle="onSettingsPopoverToggle"
+          @keydown.esc.stop.prevent="closeSettings(true)"
+        >
+          <div class="settings-head">
+            <span class="settings-title">Dashboard settings</span>
+            <button
+              type="button"
+              class="settings-close-btn"
+              aria-label="Close settings"
+              @click="closeSettings(true)"
+            >
+              <CarbonIcon name="close" :size="14" />
+            </button>
+          </div>
+
+          <div class="settings-body">
+            <div class="settings-row">
+              <label for="poll-interval-select" class="settings-label">Auto-refresh</label>
+              <select
+                id="poll-interval-select"
+                class="header-select mono-num"
+                :value="pollIntervalMs"
+                @change="onPollChange"
+              >
+                <option :value="60000">Every 60s</option>
+                <option :value="120000">Every 120s</option>
+                <option :value="300000">Every 5m</option>
+              </select>
+            </div>
+
+            <div class="settings-row">
+              <span class="settings-label">Appearance</span>
+              <button
+                type="button"
+                class="header-btn settings-action-btn"
+                :aria-label="themeButtonLabel"
+                @click="$emit('toggleTheme')"
+              >
+                <CarbonIcon :name="resolvedTheme === 'dark' ? 'sun' : 'moon'" :size="14" />
+                <span>{{ resolvedTheme === 'dark' ? 'Switch to light' : 'Switch to dark' }}</span>
+              </button>
+            </div>
+
+            <div v-if="notificationMode !== 'unsupported'" class="settings-row">
+              <span class="settings-label">Desktop alerts</span>
+              <button
+                type="button"
+                class="header-btn settings-action-btn alerts-btn"
+                :class="{ active: notificationMode === 'on' }"
+                :aria-pressed="notificationMode === 'on' ? 'true' : 'false'"
+                :aria-label="notificationButtonLabel"
+                :title="notificationButtonTitle"
+                :disabled="notificationMode === 'denied'"
+                @click="$emit('toggleNotifications')"
+              >
+                <CarbonIcon
+                  :name="notificationMode === 'on' ? 'checkmark-filled' : 'warning-alt'"
+                  :size="14"
+                />
+                <span>{{
+                  notificationMode === 'on'
+                    ? 'On'
+                    : notificationMode === 'denied'
+                      ? 'Blocked'
+                      : 'Off'
+                }}</span>
+              </button>
+            </div>
+
+            <div
+              v-if="rateLimit?.graphql || rateLimit?.core"
+              class="settings-quota"
+              :class="{ 'is-low': isRateLimitLow }"
+              aria-label="GitHub API rate limits"
+            >
+              <span class="settings-quota-title">GitHub API quota</span>
+              <div class="settings-quota-chips">
+                <span
+                  v-if="rateLimit?.graphql"
+                  class="rate-chip mono-num"
+                  :title="`GraphQL resets ${formatRelativeAge(rateLimit.graphql.resetAt, nowMs)}`"
+                >
+                  GQL {{ rateLimit.graphql.remaining }}/{{ rateLimit.graphql.limit }}
+                </span>
+                <span
+                  v-if="rateLimit?.core"
+                  class="rate-chip mono-num"
+                  :title="`REST core resets ${formatRelativeAge(rateLimit.core.resetAt, nowMs)}`"
+                >
+                  REST {{ rateLimit.core.remaining }}/{{ rateLimit.core.limit }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, onUnmounted, ref, useId } from 'vue';
 import CarbonIcon from '@/components/CarbonIcon.vue';
 import type { ClientUiState } from '@/composables/use-dashboard-state';
 import type { NotificationMode } from '@/composables/use-notifications';
@@ -181,8 +279,156 @@ const emit = defineEmits<{
   toggleTheme: [];
   updatePollInterval: [ms: number];
   openPalette: [];
+  openShipRadar: [];
   toggleNotifications: [];
 }>();
+
+const settingsUid = useId();
+const settingsTriggerId = `header-settings-trigger-${settingsUid}`;
+const settingsPopoverId = `header-settings-popover-${settingsUid}`;
+const settingsTriggerRef = ref<HTMLButtonElement | null>(null);
+const settingsPopoverRef = ref<HTMLDivElement | null>(null);
+const settingsOpen = ref<boolean>(false);
+const settingsFallbackOpen = ref<boolean>(false);
+let settingsWasOpenOnPointerDown = false;
+
+function supportsNativePopover(el: HTMLElement | null): el is HTMLElement & {
+  showPopover: (options?: { source?: HTMLElement }) => void;
+  hidePopover: () => void;
+} {
+  return Boolean(
+    el && typeof el.showPopover === 'function' && typeof el.hidePopover === 'function',
+  );
+}
+
+function supportsAnchorPositioning(): boolean {
+  return (
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('position-area', 'block-end')
+  );
+}
+
+function positionSettingsPopover(): void {
+  if (supportsAnchorPositioning()) {
+    return;
+  }
+  const popover = settingsPopoverRef.value;
+  const trigger = settingsTriggerRef.value;
+  if (!popover || !trigger || typeof window === 'undefined') {
+    return;
+  }
+  const rect = trigger.getBoundingClientRect();
+  const width = popover.offsetWidth || 280;
+  const margin = 8;
+  let left = rect.right - width;
+  if (left < margin) {
+    left = Math.max(margin, rect.left);
+  }
+  if (left + width > window.innerWidth - margin) {
+    left = Math.max(margin, window.innerWidth - width - margin);
+  }
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(rect.bottom + 4)}px`;
+}
+
+function onSettingsClickOutside(event: MouseEvent): void {
+  const target = event.target as Node | null;
+  if (
+    target &&
+    (settingsPopoverRef.value?.contains(target) || settingsTriggerRef.value?.contains(target))
+  ) {
+    return;
+  }
+  closeSettings(false);
+}
+
+function detachSettingsListeners(): void {
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('click', onSettingsClickOutside, { capture: true });
+  }
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', positionSettingsPopover);
+  }
+}
+
+function closeSettings(restoreFocus = false): void {
+  const popover = settingsPopoverRef.value;
+  if (supportsNativePopover(popover)) {
+    try {
+      popover.hidePopover();
+    } catch {
+      // Already closed
+    }
+  }
+  settingsFallbackOpen.value = false;
+  settingsOpen.value = false;
+  detachSettingsListeners();
+  if (restoreFocus) {
+    settingsTriggerRef.value?.focus();
+  }
+}
+
+function openSettings(): void {
+  const popover = settingsPopoverRef.value;
+  const trigger = settingsTriggerRef.value;
+  if (supportsNativePopover(popover)) {
+    try {
+      popover.showPopover(trigger ? { source: trigger } : undefined);
+      settingsOpen.value = true;
+      settingsFallbackOpen.value = false;
+    } catch {
+      settingsFallbackOpen.value = true;
+      settingsOpen.value = true;
+      if (typeof document !== 'undefined') {
+        document.addEventListener('click', onSettingsClickOutside, { capture: true });
+      }
+    }
+  } else {
+    settingsFallbackOpen.value = true;
+    settingsOpen.value = true;
+    if (typeof document !== 'undefined') {
+      document.addEventListener('click', onSettingsClickOutside, { capture: true });
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', positionSettingsPopover);
+  }
+  void nextTick(() => positionSettingsPopover());
+}
+
+function onSettingsPointerDown(): void {
+  settingsWasOpenOnPointerDown = settingsOpen.value;
+}
+
+function onSettingsClick(): void {
+  if (settingsWasOpenOnPointerDown) {
+    settingsWasOpenOnPointerDown = false;
+    closeSettings(false);
+    return;
+  }
+  if (settingsOpen.value) {
+    closeSettings(false);
+  } else {
+    openSettings();
+  }
+}
+
+function onSettingsPopoverToggle(event: Event): void {
+  const toggleEvent = event as ToggleEvent;
+  if (toggleEvent.newState === 'open') {
+    settingsOpen.value = true;
+    void nextTick(() => positionSettingsPopover());
+  } else {
+    settingsOpen.value = false;
+    settingsFallbackOpen.value = false;
+    detachSettingsListeners();
+  }
+}
+
+onUnmounted(() => {
+  detachSettingsListeners();
+});
 
 const notificationButtonLabel = computed<string>(() => {
   if (props.notificationMode === 'on') {
@@ -509,10 +755,149 @@ function onRefreshClick(): void {
   font-size: 0.68rem;
 }
 
-.rate-gauges.is-low .rate-chip {
+.rate-gauges.is-low .rate-chip,
+.settings-quota.is-low .rate-chip {
   border-color: var(--accent-amber);
   background-color: var(--accent-amber-bg);
   color: var(--accent-amber);
+}
+
+.header-settings-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.settings-trigger-btn.active {
+  border-color: var(--accent-blue);
+  background-color: var(--accent-blue-bg);
+  color: var(--accent-blue);
+}
+
+.settings-active-dot {
+  inline-size: 0.4rem;
+  block-size: 0.4rem;
+  border-radius: 999px;
+  background-color: var(--accent-emerald);
+}
+
+.header-settings-popover {
+  margin: 0;
+  padding: 0;
+  inline-size: min(19rem, calc(100vw - 1rem));
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.32);
+  z-index: 60;
+}
+
+@supports (position-area: block-end) {
+  .header-settings-popover {
+    position-area: block-end span-inline-start;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+    inset: auto;
+    margin-block: 0.25rem;
+  }
+}
+
+@supports not (position-area: block-end) {
+  .header-settings-popover {
+    position: fixed;
+    inset: auto;
+  }
+}
+
+.header-settings-popover:not(:popover-open):not(.fallback-open) {
+  display: none;
+}
+
+.header-settings-popover.fallback-open {
+  display: block;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-muted);
+}
+
+.settings-title {
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.settings-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.settings-close-btn:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--ink-primary);
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.7rem;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.settings-label {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.settings-action-btn {
+  min-height: 1.85rem;
+  font-size: 0.78rem;
+}
+
+.settings-quota {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-quota-title {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.settings-quota-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 
 .refresh-glyph.spinning {

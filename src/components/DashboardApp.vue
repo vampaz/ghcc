@@ -19,6 +19,7 @@
       @toggle-theme="toggleTheme"
       @update-poll-interval="setPollIntervalMs"
       @open-palette="openPalette"
+      @open-ship-radar="openShipRadar"
       @toggle-notifications="toggleNotifications"
     />
 
@@ -79,7 +80,6 @@
           @apply-preset="onApplyPreset"
           @save-preset="onSavePreset"
           @delete-preset="onDeletePreset"
-          @open-ship-radar="openShipRadar"
           @clear="resetFilters"
         />
 
@@ -335,18 +335,95 @@
 
     <footer class="app-footer">
       <div class="app-footer-inner">
-        <div class="shortcut-bar" aria-label="Keyboard shortcuts">
-          <span><kbd>⌘K</kbd> commands</span>
-          <span><kbd>j</kbd>/<kbd>k</kbd> navigate</span>
-          <span><kbd>Enter</kbd> inspect</span>
-          <span><kbd>x</kbd> select</span>
-          <span><kbd>o</kbd> open on GitHub</span>
-          <span><kbd>p</kbd> pin</span>
-          <span><kbd>z</kbd> snooze</span>
-          <span><kbd>/</kbd> search</span>
-          <span><kbd>r</kbd> refresh</span>
-          <span><kbd>Esc</kbd> close / clear</span>
+        <div class="footer-shortcuts-wrap">
+          <button
+            ref="shortcutsTriggerRef"
+            type="button"
+            class="shortcuts-trigger-btn"
+            :class="{ active: shortcutsOpen }"
+            aria-haspopup="dialog"
+            :aria-expanded="shortcutsOpen ? 'true' : 'false'"
+            aria-controls="shortcuts-popover"
+            aria-label="Keyboard shortcuts"
+            aria-keyshortcuts="?"
+            @pointerdown="onShortcutsPointerDown"
+            @click="onShortcutsClick"
+          >
+            <kbd>?</kbd>
+            <span>Shortcuts</span>
+          </button>
+
+          <div
+            id="shortcuts-popover"
+            ref="shortcutsPopoverRef"
+            popover="auto"
+            role="dialog"
+            aria-label="Keyboard shortcuts"
+            class="shortcuts-popover"
+            :class="{ 'fallback-open': shortcutsFallbackOpen }"
+            @toggle="onShortcutsPopoverToggle"
+            @keydown.esc.stop.prevent="closeShortcuts(true)"
+          >
+            <div class="shortcuts-head">
+              <span class="shortcuts-title">Keyboard shortcuts</span>
+              <button
+                type="button"
+                class="shortcuts-close-btn"
+                aria-label="Close keyboard shortcuts"
+                @click="closeShortcuts(true)"
+              >
+                ×
+              </button>
+            </div>
+            <dl class="shortcuts-grid">
+              <div>
+                <dt><kbd>⌘K</kbd></dt>
+                <dd>Command palette</dd>
+              </div>
+              <div>
+                <dt><kbd>j</kbd> / <kbd>k</kbd></dt>
+                <dd>Navigate PR cards</dd>
+              </div>
+              <div>
+                <dt><kbd>Enter</kbd></dt>
+                <dd>Inspect active PR</dd>
+              </div>
+              <div>
+                <dt><kbd>x</kbd></dt>
+                <dd>Select for bulk action</dd>
+              </div>
+              <div>
+                <dt><kbd>o</kbd></dt>
+                <dd>Open on GitHub</dd>
+              </div>
+              <div>
+                <dt><kbd>p</kbd></dt>
+                <dd>Pin / unpin PR</dd>
+              </div>
+              <div>
+                <dt><kbd>z</kbd></dt>
+                <dd>Snooze / unsnooze PR</dd>
+              </div>
+              <div>
+                <dt><kbd>/</kbd></dt>
+                <dd>Focus search</dd>
+              </div>
+              <div>
+                <dt><kbd>r</kbd></dt>
+                <dd>Refresh from GitHub</dd>
+              </div>
+              <div>
+                <dt><kbd>Esc</kbd></dt>
+                <dd>Close panel or clear filters</dd>
+              </div>
+            </dl>
+          </div>
+
+          <span class="footer-quick-hint">
+            <kbd>⌘K</kbd> commands · <kbd>/</kbd> search · <kbd>j</kbd>/<kbd>k</kbd> navigate
+          </span>
         </div>
+
         <span class="footer-summary mono-num">
           {{ primaryQueuePulls.length }} shown · {{ allPullRequests.length }} open
         </span>
@@ -439,7 +516,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import ActionQueue from '@/components/ActionQueue.vue';
 import AppHeader from '@/components/AppHeader.vue';
 import BulkActionBar from '@/components/BulkActionBar.vue';
@@ -679,10 +756,141 @@ const {
 
 const paletteOpen = ref<boolean>(false);
 const shipRadarOpen = ref<boolean>(false);
+const shortcutsTriggerRef = ref<HTMLButtonElement | null>(null);
+const shortcutsPopoverRef = ref<HTMLDivElement | null>(null);
+const shortcutsOpen = ref<boolean>(false);
+const shortcutsFallbackOpen = ref<boolean>(false);
+let shortcutsWasOpenOnPointerDown = false;
 const checkedKeys = ref<Set<string>>(new Set());
 const lastCheckedKey = ref<string | null>(null);
 const bulkState = ref<BulkActionState>(IDLE_BULK_ACTION_STATE);
 let bulkCancelled = false;
+
+function supportsNativePopover(el: HTMLElement | null): el is HTMLElement & {
+  showPopover: (options?: { source?: HTMLElement }) => void;
+  hidePopover: () => void;
+} {
+  return Boolean(
+    el && typeof el.showPopover === 'function' && typeof el.hidePopover === 'function',
+  );
+}
+
+function positionShortcutsPopover(): void {
+  if (
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('position-area', 'block-start')
+  ) {
+    return;
+  }
+  const popover = shortcutsPopoverRef.value;
+  const trigger = shortcutsTriggerRef.value;
+  if (!popover || !trigger || typeof window === 'undefined') {
+    return;
+  }
+  const rect = trigger.getBoundingClientRect();
+  const width = popover.offsetWidth || 280;
+  const height = popover.offsetHeight || 260;
+  const margin = 8;
+  const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+  const top = Math.max(margin, rect.top - height - 6);
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(top)}px`;
+}
+
+function onShortcutsClickOutside(event: MouseEvent): void {
+  const target = event.target as Node | null;
+  if (
+    target &&
+    (shortcutsPopoverRef.value?.contains(target) || shortcutsTriggerRef.value?.contains(target))
+  ) {
+    return;
+  }
+  closeShortcuts(false);
+}
+
+function detachShortcutsListeners(): void {
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('click', onShortcutsClickOutside, { capture: true });
+  }
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', positionShortcutsPopover);
+  }
+}
+
+function closeShortcuts(restoreFocus = false): void {
+  const popover = shortcutsPopoverRef.value;
+  if (supportsNativePopover(popover)) {
+    try {
+      popover.hidePopover();
+    } catch {
+      // Already closed
+    }
+  }
+  shortcutsFallbackOpen.value = false;
+  shortcutsOpen.value = false;
+  detachShortcutsListeners();
+  if (restoreFocus) {
+    shortcutsTriggerRef.value?.focus();
+  }
+}
+
+function openShortcuts(): void {
+  const popover = shortcutsPopoverRef.value;
+  const trigger = shortcutsTriggerRef.value;
+  if (supportsNativePopover(popover)) {
+    try {
+      popover.showPopover(trigger ? { source: trigger } : undefined);
+      shortcutsOpen.value = true;
+      shortcutsFallbackOpen.value = false;
+    } catch {
+      shortcutsFallbackOpen.value = true;
+      shortcutsOpen.value = true;
+      if (typeof document !== 'undefined') {
+        document.addEventListener('click', onShortcutsClickOutside, { capture: true });
+      }
+    }
+  } else {
+    shortcutsFallbackOpen.value = true;
+    shortcutsOpen.value = true;
+    if (typeof document !== 'undefined') {
+      document.addEventListener('click', onShortcutsClickOutside, { capture: true });
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', positionShortcutsPopover);
+  }
+  void nextTick(() => positionShortcutsPopover());
+}
+
+function onShortcutsPointerDown(): void {
+  shortcutsWasOpenOnPointerDown = shortcutsOpen.value;
+}
+
+function onShortcutsClick(): void {
+  if (shortcutsWasOpenOnPointerDown) {
+    shortcutsWasOpenOnPointerDown = false;
+    closeShortcuts(false);
+    return;
+  }
+  if (shortcutsOpen.value) {
+    closeShortcuts(false);
+  } else {
+    openShortcuts();
+  }
+}
+
+function onShortcutsPopoverToggle(event: Event): void {
+  const toggleEvent = event as ToggleEvent;
+  if (toggleEvent.newState === 'open') {
+    shortcutsOpen.value = true;
+    void nextTick(() => positionShortcutsPopover());
+  } else {
+    shortcutsOpen.value = false;
+    shortcutsFallbackOpen.value = false;
+    detachShortcutsListeners();
+  }
+}
 
 function openPalette(): void {
   paletteOpen.value = true;
@@ -1438,7 +1646,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 const PROTECTED_INSPECTOR_SELECTOR =
-  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .reviewer-load-panel, .ship-radar-dialog, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .card-actions-popover, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn';
+  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .reviewer-load-panel, .ship-radar-dialog, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .card-actions-popover, .header-settings-popover, .shortcuts-popover, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn';
 let lastPointerDownProtected = false;
 
 function isProtectedInspectorTarget(target: EventTarget | null): boolean {
@@ -1534,6 +1742,16 @@ function onGlobalKeydown(event: KeyboardEvent): void {
   }
 
   if (isEditableElement(event.target)) {
+    return;
+  }
+
+  if (event.key === '?') {
+    event.preventDefault();
+    if (shortcutsOpen.value) {
+      closeShortcuts(false);
+    } else {
+      openShortcuts();
+    }
     return;
   }
 
@@ -1636,6 +1854,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  detachShortcutsListeners();
   if (typeof window !== 'undefined') {
     window.removeEventListener('keydown', onGlobalKeydown);
   }
@@ -1711,7 +1930,7 @@ onUnmounted(() => {
 .app-footer {
   border-top: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
-  padding: 0.5rem 1.25rem;
+  padding: 0.35rem 1.25rem;
 }
 
 .app-footer-inner {
@@ -1719,35 +1938,170 @@ onUnmounted(() => {
   max-inline-size: 90rem;
   margin-inline: auto;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.4rem 1rem;
+  gap: 0.5rem 1rem;
   font-size: 0.75rem;
   color: var(--ink-muted);
 }
 
-.shortcut-bar {
-  display: flex;
-  flex-wrap: wrap;
+.footer-shortcuts-wrap {
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  gap: 0.4rem 1rem;
+  gap: 0.75rem;
+  min-width: 0;
 }
 
-.shortcut-bar kbd {
-  padding: 0.05rem 0.32rem;
+.shortcuts-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-block-size: 1.6rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 0.3rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-muted);
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shortcuts-trigger-btn:hover,
+.shortcuts-trigger-btn.active {
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface-hover);
+  color: var(--ink-primary);
+}
+
+.footer-quick-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-footer kbd {
+  padding: 0.04rem 0.3rem;
   border-radius: 0.25rem;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface-muted);
   color: var(--ink-secondary);
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
+}
+
+.shortcuts-popover {
+  margin: 0;
+  padding: 0;
+  inline-size: min(19rem, calc(100vw - 1rem));
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.32);
+  z-index: 60;
+}
+
+@supports (position-area: block-start) {
+  .shortcuts-popover {
+    position-area: block-start span-inline-end;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+    inset: auto;
+    margin-block: 0.35rem;
+  }
+}
+
+@supports not (position-area: block-start) {
+  .shortcuts-popover {
+    position: fixed;
+    inset: auto;
+  }
+}
+
+.shortcuts-popover:not(:popover-open):not(.fallback-open) {
+  display: none;
+}
+
+.shortcuts-popover.fallback-open {
+  display: block;
+}
+
+.shortcuts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-muted);
+}
+
+.shortcuts-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.shortcuts-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.shortcuts-close-btn:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--ink-primary);
+}
+
+.shortcuts-grid {
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.shortcuts-grid > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.shortcuts-grid dt {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.shortcuts-grid dd {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
 }
 
 .footer-summary {
   margin-inline-start: auto;
   color: var(--ink-secondary);
   font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 @media (max-width: 1023px) {
@@ -1781,16 +2135,16 @@ onUnmounted(() => {
   }
 
   .app-footer {
-    padding: 0.45rem 0.875rem;
+    padding: 0.4rem 0.875rem;
   }
 
-  .shortcut-bar {
+  .footer-shortcuts-wrap {
     display: none;
   }
 }
 
 @media (pointer: coarse) {
-  .shortcut-bar {
+  .footer-shortcuts-wrap {
     display: none;
   }
 }

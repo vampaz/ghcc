@@ -245,7 +245,18 @@ describe('DashboardApp', () => {
       wrapper.find('svg.carbon-icon use[href="/icons.svg#carbon-warning-filled"]').exists(),
     ).toBe(true);
     expect(wrapper.text()).toContain('vampaz');
-    expect(wrapper.text()).toContain('GQL 4950/5000');
+    // Ship Radar lives in the top header rather than the filter bar
+    expect(wrapper.find('.app-header .ship-radar-btn').exists()).toBe(true);
+    expect(wrapper.find('.filter-bar .ship-radar-btn').exists()).toBe(false);
+    // Healthy API quota lives inside the header Settings popover rather than cluttering the bar
+    expect(wrapper.find('.rate-gauges.is-low').exists()).toBe(false);
+    expect(wrapper.find('.header-settings-popover').text()).toContain('GQL 4950/5000');
+    // Footer exposes compact Shortcuts popover trigger
+    expect(wrapper.find('.shortcuts-trigger-btn').exists()).toBe(true);
+    await wrapper.find('.shortcuts-trigger-btn').trigger('click');
+    expect(wrapper.find('.shortcuts-trigger-btn').attributes('aria-expanded')).toBe('true');
+    await wrapper.find('.shortcuts-trigger-btn').trigger('click');
+    expect(wrapper.find('.shortcuts-trigger-btn').attributes('aria-expanded')).toBe('false');
 
     // Click READY KPI tile -> filters action queue to ready PR with human-readable chip and hides WaitingPanel
     const kpiTiles = wrapper.findAll('.kpi-tile');
