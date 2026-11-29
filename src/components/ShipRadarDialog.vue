@@ -106,7 +106,7 @@
                   <span class="radar-pr-meta mono-num">
                     @{{ pr.author }} · {{ formatRelativeAge(pr.mergedAt, nowMs) }}
                   </span>
-                  <CarbonIcon name="launch" :size="12" />
+                  <CarbonIcon name="launch" :size="12" class="radar-pr-launch" />
                 </a>
                 <div v-if="pr.riskLabels.length > 0" class="radar-risk-tags">
                   <span v-for="label in pr.riskLabels" :key="label" class="radar-risk-pill">
@@ -429,6 +429,11 @@ function onBackdropClick(event: MouseEvent): void {
   color: var(--ink-muted);
 }
 
+.radar-pr-launch {
+  flex: 0 0 auto;
+  color: var(--ink-muted);
+}
+
 .radar-risk-tags {
   display: flex;
   flex-wrap: wrap;
@@ -443,5 +448,64 @@ function onBackdropClick(event: MouseEvent): void {
   border: 1px solid color-mix(in srgb, var(--accent-red) 50%, transparent);
   background-color: var(--accent-red-bg);
   color: var(--accent-red);
+}
+
+@media (max-width: 639px) {
+  .ship-radar-dialog {
+    inline-size: calc(100vw - 1rem);
+  }
+
+  .radar-shell {
+    max-block-size: min(88dvh, 44rem);
+  }
+
+  .radar-header {
+    padding: 0.75rem 0.875rem;
+  }
+
+  .radar-body {
+    padding: 0.75rem 0.875rem max(1rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .radar-repo-card {
+    padding: 0.65rem 0.7rem;
+  }
+
+  .radar-pr-link {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: start;
+    gap: 0.2rem 0.4rem;
+  }
+
+  .radar-pr-num {
+    grid-column: 1;
+    grid-row: 1;
+    line-height: 1.35;
+  }
+
+  .radar-pr-title {
+    grid-column: 2 / 4;
+    grid-row: 1;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.35;
+    overflow-wrap: break-word;
+  }
+
+  .radar-pr-meta {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+
+  .radar-pr-launch {
+    grid-column: 3;
+    grid-row: 2;
+    align-self: center;
+    justify-self: end;
+  }
 }
 </style>

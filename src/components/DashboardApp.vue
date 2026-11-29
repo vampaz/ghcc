@@ -1639,9 +1639,9 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
     commands.push({
       id: `pr:${pr.key}`,
       category: 'Pull Requests',
-      title: `${pr.key} · ${pr.title}`,
-      subtitle: `@${pr.author} · ${pr.blockerSummary}`,
-      keywords: `${pr.headRefName} ${pr.labels.map((l) => l.name).join(' ')}`,
+      title: `${pr.repo}#${pr.number} · ${pr.title}`,
+      subtitle: `${pr.owner} · @${pr.author} · ${pr.blockerSummary}`,
+      keywords: `${pr.key} ${pr.headRefName} ${pr.labels.map((l) => l.name).join(' ')}`,
       run: () => onSelectPr(pr),
     });
   }

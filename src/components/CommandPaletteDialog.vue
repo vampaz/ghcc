@@ -20,6 +20,14 @@
           autocomplete="off"
         />
         <kbd class="palette-esc-kbd">Esc</kbd>
+        <button
+          type="button"
+          class="palette-close-btn"
+          aria-label="Close command palette"
+          @click="$emit('close')"
+        >
+          <CarbonIcon name="close" :size="15" />
+        </button>
       </div>
 
       <div
@@ -264,6 +272,26 @@ function onPaletteKeydown(event: KeyboardEvent): void {
   flex: 0 0 auto;
 }
 
+.palette-close-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-inline-size: 2rem;
+  min-block-size: 2rem;
+  padding: 0;
+  border-radius: 0.35rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-muted);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.palette-close-btn:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--ink-primary);
+}
+
 .palette-results {
   overflow-y: auto;
   padding: 0.45rem;
@@ -336,5 +364,41 @@ function onPaletteKeydown(event: KeyboardEvent): void {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 639px), (pointer: coarse) {
+  .palette-esc-kbd,
+  .palette-shortcut {
+    display: none;
+  }
+
+  .palette-close-btn {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 639px) {
+  .command-palette-dialog {
+    inline-size: calc(100vw - 1rem);
+    margin-block-start: max(0.75rem, env(safe-area-inset-top, 0px));
+  }
+
+  .palette-shell {
+    max-block-size: min(82dvh, 34rem);
+  }
+
+  .palette-option {
+    align-items: flex-start;
+    padding: 0.55rem 0.6rem;
+  }
+
+  .palette-option-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.3;
+    overflow-wrap: break-word;
+  }
 }
 </style>
