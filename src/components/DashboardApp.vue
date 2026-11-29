@@ -1419,11 +1419,13 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
   const activePr = focusedOrSelectedPr.value;
 
   if (activePr) {
+    const shortKey = `${activePr.repo}#${activePr.number}`;
     commands.push({
       id: `active:inspect:${activePr.key}`,
       category: 'Active PR',
-      title: `Inspect ${activePr.key}`,
+      title: `Inspect ${shortKey}`,
       subtitle: activePr.title,
+      keywords: activePr.key,
       shortcut: 'Enter',
       run: () => onSelectPr(activePr),
     });
@@ -1431,8 +1433,9 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
       commands.push({
         id: `active:sync:${activePr.key}`,
         category: 'Active PR',
-        title: `Sync ${activePr.key} with ${activePr.baseRefName}`,
+        title: `Sync ${shortKey} with ${activePr.baseRefName}`,
         subtitle: activePr.title,
+        keywords: activePr.key,
         run: () => {
           void syncPullRequest(activePr);
         },
@@ -1442,8 +1445,9 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
       commands.push({
         id: `active:rerun:${activePr.key}`,
         category: 'Active PR',
-        title: `Re-run failed CI on ${activePr.key}`,
+        title: `Re-run failed CI on ${shortKey}`,
         subtitle: activePr.title,
+        keywords: activePr.key,
         run: () => {
           void rerunPullChecks(activePr);
         },
@@ -1453,8 +1457,9 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
       commands.push({
         id: `active:merge:${activePr.key}`,
         category: 'Active PR',
-        title: `Squash and merge ${activePr.key}`,
+        title: `Squash and merge ${shortKey}`,
         subtitle: 'Opens confirmation dialog',
+        keywords: activePr.key,
         run: () => openMergeConfirm(activePr, 'squash'),
       });
     }
@@ -1462,8 +1467,9 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
       id: `active:draft:${activePr.key}`,
       category: 'Active PR',
       title: activePr.isDraft
-        ? `Mark ${activePr.key} ready for review`
-        : `Convert ${activePr.key} to draft`,
+        ? `Mark ${shortKey} ready for review`
+        : `Convert ${shortKey} to draft`,
+      keywords: activePr.key,
       run: () => {
         void togglePullDraft(activePr, !activePr.isDraft);
       },
@@ -1471,16 +1477,16 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
     commands.push({
       id: `active:pin:${activePr.key}`,
       category: 'Active PR',
-      title: isPrPinned(activePr) ? `Unpin ${activePr.key}` : `Pin ${activePr.key} to top`,
+      title: isPrPinned(activePr) ? `Unpin ${shortKey}` : `Pin ${shortKey} to top`,
+      keywords: activePr.key,
       shortcut: 'p',
       run: () => onTogglePin(activePr),
     });
     commands.push({
       id: `active:snooze:${activePr.key}`,
       category: 'Active PR',
-      title: isPrSnoozed(activePr)
-        ? `Unsnooze ${activePr.key}`
-        : `Snooze ${activePr.key} until next push`,
+      title: isPrSnoozed(activePr) ? `Unsnooze ${shortKey}` : `Snooze ${shortKey} until next push`,
+      keywords: activePr.key,
       shortcut: 'z',
       run: () => {
         if (isPrSnoozed(activePr)) {
@@ -1499,7 +1505,8 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
     commands.push({
       id: `active:open:${activePr.key}`,
       category: 'Active PR',
-      title: `Open ${activePr.key} on GitHub`,
+      title: `Open ${shortKey} on GitHub`,
+      keywords: activePr.key,
       shortcut: 'o',
       run: () => {
         window.open(activePr.url, '_blank', 'noopener,noreferrer');

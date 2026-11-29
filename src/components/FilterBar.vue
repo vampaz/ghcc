@@ -21,7 +21,7 @@
         ref="searchInputRef"
         type="search"
         class="search-input"
-        placeholder="Search PRs, branches, blockers"
+        placeholder="Search PRs, branches…"
         :value="q"
         @beforeinput="onBeforeInput"
         @input="onQueryInput"

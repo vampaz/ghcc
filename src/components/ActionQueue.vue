@@ -539,6 +539,10 @@ const emptyHint = computed<string>(() => {
   .mobile-total-summary {
     display: inline;
   }
+
+  .section-head:has(.mobile-total-summary) .section-count {
+    display: none;
+  }
 }
 
 .card-list {

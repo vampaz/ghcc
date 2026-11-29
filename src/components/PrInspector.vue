@@ -99,22 +99,22 @@
     aria-labelledby="inspector-inline-title"
   >
     <div class="inline-header">
-      <div class="drawer-title-group">
-        <span class="drawer-key mono-num">{{ pr.key }}</span>
-        <h2 id="inspector-inline-title" ref="inlineTitleRef" class="drawer-title" tabindex="-1">
-          {{ pr.title }}
-        </h2>
+      <div class="inline-header-top">
+        <span class="drawer-key mono-num" :title="pr.key">{{ pr.repo }}#{{ pr.number }}</span>
+        <div class="drawer-actions">
+          <a :href="pr.url" target="_blank" rel="noopener noreferrer" class="drawer-btn">
+            <span>GitHub</span>
+            <CarbonIcon name="launch" :size="14" />
+          </a>
+          <button type="button" class="drawer-btn" @click="$emit('close')">
+            <CarbonIcon name="close" :size="14" />
+            <span>Close</span>
+          </button>
+        </div>
       </div>
-      <div class="drawer-actions">
-        <a :href="pr.url" target="_blank" rel="noopener noreferrer" class="drawer-btn">
-          <span>GitHub</span>
-          <CarbonIcon name="launch" :size="14" />
-        </a>
-        <button type="button" class="drawer-btn" @click="$emit('close')">
-          <CarbonIcon name="close" :size="14" />
-          <span>Close</span>
-        </button>
-      </div>
+      <h2 id="inspector-inline-title" ref="inlineTitleRef" class="drawer-title" tabindex="-1">
+        {{ pr.title }}
+      </h2>
     </div>
     <div ref="inlineScrollRef" class="inline-scroll app-scroll">
       <PrInspectorBody
@@ -550,12 +550,26 @@ watch(
 .inline-header {
   flex: 0 0 auto;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.65rem;
-  padding: 0.75rem 0.875rem;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.875rem 0.7rem;
   border-bottom: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
+}
+
+.inline-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.inline-header .drawer-key {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .inline-header .drawer-title {
