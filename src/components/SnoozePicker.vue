@@ -1,6 +1,7 @@
 <template>
-  <div class="snooze-picker">
+  <div class="snooze-picker" :class="{ headless }">
     <button
+      v-if="!headless"
       :id="triggerId"
       ref="triggerRef"
       type="button"
@@ -55,7 +56,12 @@
         {{ triageState.error }}
       </p>
 
-      <div role="menu" :aria-labelledby="triggerId" class="picker-list">
+      <div
+        role="menu"
+        :aria-label="headless ? triggerAriaLabel : undefined"
+        :aria-labelledby="headless ? undefined : triggerId"
+        class="picker-list"
+      >
         <button
           v-if="isSnoozed"
           type="button"
@@ -98,6 +104,7 @@ interface Props {
   triageState?: PrTriageState;
   compact?: boolean;
   menuItem?: boolean;
+  headless?: boolean;
   fallbackAnchor?: HTMLElement | null;
 }
 
@@ -106,6 +113,7 @@ const props = withDefaults(defineProps<Props>(), {
   triageState: () => IDLE_PR_TRIAGE_STATE,
   compact: false,
   menuItem: false,
+  headless: false,
   fallbackAnchor: null,
 });
 
@@ -231,7 +239,7 @@ function closeMenu(restoreFocus = false): void {
     window.removeEventListener('resize', onWindowResize);
   }
   if (restoreFocus) {
-    triggerRef.value?.focus();
+    (triggerRef.value ?? props.fallbackAnchor)?.focus();
   }
 }
 
@@ -321,6 +329,8 @@ onUnmounted(() => {
     window.removeEventListener('resize', onWindowResize);
   }
 });
+
+defineExpose({ openMenu, closeMenu });
 </script>
 
 <style scoped>
@@ -328,6 +338,10 @@ onUnmounted(() => {
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
+}
+
+.snooze-picker.headless {
+  display: contents;
 }
 
 .snooze-picker:has(> .menu-item) {

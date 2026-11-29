@@ -283,25 +283,35 @@
                 <span class="menu-hint" aria-hidden="true">p</span>
               </button>
 
-              <SnoozePicker
-                menu-item
-                :pr="pr"
-                :now-ms="nowMs"
-                :triage-state="triageState"
-                :fallback-anchor="moreTriggerRef"
-                @snooze="onOverflowSnooze"
-                @unsnooze="onOverflowUnsnooze"
-              />
+              <button
+                type="button"
+                class="card-more-item"
+                :class="{ active: isSnoozed }"
+                role="menuitem"
+                aria-haspopup="menu"
+                :aria-disabled="triageState.status === 'saving' ? 'true' : undefined"
+                :aria-label="isSnoozed ? `Manage snooze — ${pr.key}` : `Snooze — ${pr.key}`"
+                :data-snooze-trigger="pr.key"
+                @click="onOverflowOpenSnooze"
+              >
+                <CarbonIcon name="time" :size="13" />
+                <span>{{ isSnoozed ? 'Manage snooze…' : 'Snooze…' }}</span>
+                <span class="menu-hint" aria-hidden="true">z</span>
+              </button>
 
-              <LabelPicker
-                menu-item
-                :pr="pr"
-                :repo-labels-state="repoLabelsState"
-                :label-state="labelState"
-                @load-labels="$emit('load-labels', $event)"
-                @retry-load="$emit('retry-load-labels', $event)"
-                @update-labels="(target, labels) => $emit('update-labels', target, labels)"
-              />
+              <button
+                type="button"
+                class="card-more-item"
+                role="menuitem"
+                aria-haspopup="menu"
+                :aria-disabled="labelState.status === 'saving' ? 'true' : undefined"
+                :aria-label="`Labels — ${pr.key}`"
+                @click="onOverflowOpenLabels"
+              >
+                <CarbonIcon name="tag" :size="13" />
+                <span>Labels…</span>
+                <span class="menu-hint" aria-hidden="true">›</span>
+              </button>
 
               <hr class="card-more-sep" />
 
@@ -341,6 +351,29 @@
               </button>
             </div>
           </div>
+
+          <SnoozePicker
+            ref="snoozePickerRef"
+            headless
+            :pr="pr"
+            :now-ms="nowMs"
+            :triage-state="triageState"
+            :fallback-anchor="moreTriggerRef"
+            @snooze="onOverflowSnooze"
+            @unsnooze="onOverflowUnsnooze"
+          />
+
+          <LabelPicker
+            ref="labelPickerRef"
+            headless
+            :pr="pr"
+            :repo-labels-state="repoLabelsState"
+            :label-state="labelState"
+            :fallback-anchor="moreTriggerRef"
+            @load-labels="$emit('load-labels', $event)"
+            @retry-load="$emit('retry-load-labels', $event)"
+            @update-labels="(target, labels) => $emit('update-labels', target, labels)"
+          />
         </div>
 
         <a
@@ -520,6 +553,8 @@ const morePopoverId = `card-more-popover-${moreUid}`;
 const moreTriggerRef = ref<HTMLButtonElement | null>(null);
 const morePopoverRef = ref<HTMLDivElement | null>(null);
 const moreMenuRef = ref<HTMLDivElement | null>(null);
+const snoozePickerRef = ref<InstanceType<typeof SnoozePicker> | null>(null);
+const labelPickerRef = ref<InstanceType<typeof LabelPicker> | null>(null);
 const moreOpen = ref<boolean>(false);
 const moreFallbackOpen = ref<boolean>(false);
 let moreWasOpenOnPointerDown = false;
@@ -584,11 +619,9 @@ function getMoreMenuItems(): HTMLButtonElement[] {
   if (!menu) {
     return [];
   }
-  return Array.from(
-    menu.querySelectorAll<HTMLButtonElement>(
-      ':scope > button, :scope > .snooze-picker > button, :scope > .label-picker > button',
-    ),
-  ).filter((btn) => !btn.disabled && btn.getAttribute('aria-disabled') !== 'true');
+  return Array.from(menu.querySelectorAll<HTMLButtonElement>(':scope > button')).filter(
+    (btn) => !btn.disabled && btn.getAttribute('aria-disabled') !== 'true',
+  );
 }
 
 function onMoreClickOutside(event: MouseEvent): void {
@@ -761,6 +794,22 @@ function onOverflowPin(): void {
   }
   closeMoreMenu(false);
   emit('toggle-pin', props.pr);
+}
+
+function onOverflowOpenSnooze(): void {
+  if (props.triageState.status === 'saving') {
+    return;
+  }
+  closeMoreMenu(false);
+  snoozePickerRef.value?.openMenu();
+}
+
+function onOverflowOpenLabels(): void {
+  if (props.labelState.status === 'saving') {
+    return;
+  }
+  closeMoreMenu(false);
+  labelPickerRef.value?.openMenu();
 }
 
 function onOverflowSnooze(target: PrView, condition: SnoozeCondition): void {

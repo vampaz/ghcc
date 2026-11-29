@@ -2291,12 +2291,17 @@ describe('DashboardApp', () => {
     );
     expect(wrapper.find('.pr-card.pinned').text()).toContain('pinned');
 
-    // Snooze #101 (Needs You) -> hidden from queue, NEEDS YOU drops to 0 with +1 snoozed
+    // Snooze #101 (Needs You) -> closes parent More actions menu before opening Snooze popover,
+    // then hides PR from queue and drops NEEDS YOU to 0 with +1 snoozed
     const card101 = wrapper
       .findAll('.action-queue .pr-card')
       .find((card) => card.find('[data-pr-key="acme/core-api#101"]').exists())!;
+    const moreBtn101 = card101.find('.card-more-btn');
+    await moreBtn101.trigger('click');
+    expect(moreBtn101.attributes('aria-expanded')).toBe('true');
     await card101.find('button[aria-label="Snooze — acme/core-api#101"]').trigger('click');
     await flushPromises();
+    expect(moreBtn101.attributes('aria-expanded')).toBe('false');
     const nextPushOption = card101
       .findAll('.snooze-picker-popover .picker-item')
       .find((item) => item.text().includes('Until next push'));

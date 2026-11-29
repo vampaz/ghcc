@@ -1,6 +1,7 @@
 <template>
-  <div class="label-picker">
+  <div class="label-picker" :class="{ headless }">
     <button
+      v-if="!headless"
       :id="triggerId"
       ref="triggerRef"
       type="button"
@@ -109,7 +110,13 @@
           }}
         </div>
 
-        <div v-else role="menu" :aria-labelledby="triggerId" class="picker-list">
+        <div
+          v-else
+          role="menu"
+          :aria-label="headless ? `Labels — ${pr.key}` : undefined"
+          :aria-labelledby="headless ? undefined : triggerId"
+          class="picker-list"
+        >
           <button
             v-for="label in filteredLabels"
             :key="label.name"
@@ -159,6 +166,8 @@ interface Props {
   labelState?: PrLabelsState;
   compact?: boolean;
   menuItem?: boolean;
+  headless?: boolean;
+  fallbackAnchor?: HTMLElement | null;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -166,6 +175,8 @@ const props = withDefaults(defineProps<Props>(), {
   labelState: () => IDLE_PR_LABELS_STATE,
   compact: false,
   menuItem: false,
+  headless: false,
+  fallbackAnchor: null,
 });
 
 const emit = defineEmits<{
@@ -264,13 +275,30 @@ function supportsNativePopover(el: HTMLElement | null): el is HTMLElement & {
   );
 }
 
+function getAnchorRect(): DOMRect | null {
+  const trigger = triggerRef.value;
+  if (trigger) {
+    const rect = trigger.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) {
+      return rect;
+    }
+  }
+  const fallback = props.fallbackAnchor;
+  if (fallback) {
+    const rect = fallback.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) {
+      return rect;
+    }
+  }
+  return trigger?.getBoundingClientRect() ?? null;
+}
+
 function positionPopover(): void {
   const popover = popoverRef.value;
-  const trigger = triggerRef.value;
-  if (!popover || !trigger || typeof window === 'undefined') {
+  const rect = getAnchorRect();
+  if (!popover || !rect || typeof window === 'undefined') {
     return;
   }
-  const rect = trigger.getBoundingClientRect();
   const width = popover.offsetWidth || 296;
   const height = popover.offsetHeight || 300;
   const margin = 8;
@@ -351,7 +379,7 @@ function closeMenu(restoreFocus = false): void {
   detachFallbackListeners();
   detachResizeListener();
   if (restoreFocus) {
-    triggerRef.value?.focus();
+    (triggerRef.value ?? props.fallbackAnchor)?.focus();
   }
 }
 
@@ -359,9 +387,14 @@ function openMenu(): void {
   emit('load-labels', props.pr);
   const popover = popoverRef.value;
   const trigger = triggerRef.value;
+  const triggerRect = trigger?.getBoundingClientRect();
+  const anchor =
+    trigger && triggerRect && (triggerRect.width > 0 || triggerRect.height > 0)
+      ? trigger
+      : (props.fallbackAnchor ?? trigger);
   if (supportsNativePopover(popover)) {
     try {
-      popover.showPopover(trigger ? { source: trigger } : undefined);
+      popover.showPopover(anchor ? { source: anchor } : undefined);
       positionPopover();
       attachResizeListener();
     } catch {
@@ -456,6 +489,8 @@ onUnmounted(() => {
   detachFallbackListeners();
   detachResizeListener();
 });
+
+defineExpose({ openMenu, closeMenu });
 </script>
 
 <style scoped>
@@ -463,6 +498,10 @@ onUnmounted(() => {
   position: relative;
   flex: 0 0 auto;
   display: inline-flex;
+}
+
+.label-picker.headless {
+  display: contents;
 }
 
 .label-picker:has(> .menu-item) {
