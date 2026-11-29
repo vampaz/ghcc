@@ -902,6 +902,8 @@ const primaryQueuePulls = computed<PrView[]>(() => {
   let result: PrView[];
   if (bucket.value === 'ci-failing') {
     result = visibleScopedPulls.value.filter((pr) => pr.ci.state === 'failing');
+  } else if (bucket.value === 'ready') {
+    result = baseForBucket.filter((pr) => isPrReadyToMerge(pr));
   } else if (bucket.value === 'waiting') {
     result = baseForBucket.filter(
       (pr) => pr.bucket === 'waiting' && (view.value === 'team' || pr.sources.includes('authored')),

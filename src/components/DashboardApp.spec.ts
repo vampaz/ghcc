@@ -1809,6 +1809,22 @@ describe('DashboardApp', () => {
     const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
     await flushPromises();
 
+    // Ready to Merge KPI tile matches right-rail Ready to Merge count (both include teammate ready PR #510)
+    const readyTile = wrapper.findAll('.kpi-tile')[1]!;
+    expect(readyTile.find('.kpi-value').text()).toBe('2');
+    expect(readyTile.find('.kpi-sub').text()).toBe('1 yours · 1 team');
+
+    // Unfiltered Action Queue visually splits Needs Your Action above Other Open Pull Requests
+    expect(wrapper.find('#queue-priority-heading').text()).toBe('Needs Your Action');
+    expect(wrapper.find('#queue-other-heading').text()).toBe('Other Open Pull Requests');
+
+    // Clicking Ready to Merge KPI tile filters Action Queue to those exact 2 ready PRs
+    await readyTile.trigger('click');
+    expect(wrapper.findAll('.action-queue .pr-card')).toHaveLength(2);
+    expect(wrapper.find('.action-queue').text()).toContain('#202');
+    expect(wrapper.find('.action-queue').text()).toContain('#510');
+    await readyTile.trigger('click');
+
     // Ready to Merge section appears before Waiting on Others inside .context-rail
     const railSections = wrapper.findAll('.context-rail > section');
     expect(railSections.length).toBeGreaterThanOrEqual(2);

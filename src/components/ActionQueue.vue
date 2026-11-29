@@ -156,6 +156,96 @@
         </section>
       </div>
 
+      <div v-else-if="showPrioritySplit" class="queue-priority-groups">
+        <section class="queue-group-section" aria-labelledby="queue-priority-heading">
+          <div class="queue-group-head">
+            <h2 id="queue-priority-heading" class="queue-group-title priority">
+              {{ priorityGroupHeading }}
+            </h2>
+            <span class="queue-group-count mono-num priority">{{ priorityPulls.length }}</span>
+          </div>
+          <ul role="list" class="card-list">
+            <PrCard
+              v-for="pr in priorityPulls"
+              :key="pr.key"
+              :pr="pr"
+              :is-selected="selectedKey === pr.key"
+              :is-checked="checkedKeys.has(pr.key)"
+              :selection-mode="checkedKeys.size > 0"
+              :now-ms="nowMs"
+              :sync-state="syncStates[pr.key]"
+              :draft-state="draftStates[pr.key]"
+              :merge-state="mergeStates[pr.key]"
+              :repo-labels-state="repoLabelsStates[pr.repository]"
+              :label-state="labelStates[pr.key]"
+              :rerun-state="rerunStates[pr.key]"
+              :triage-state="triageStates[pr.key]"
+              :shared-ci-checks="sharedCiByKey[pr.key]"
+              :recent-change="recentChangeByKey[pr.key]"
+              @select="$emit('select', $event)"
+              @toggle-check="(target, shiftKey) => $emit('toggle-check', target, shiftKey)"
+              @sync="$emit('sync', $event)"
+              @rerun-checks="$emit('rerun-checks', $event)"
+              @toggle-draft="(target, nextDraft) => $emit('toggle-draft', target, nextDraft)"
+              @request-merge="(target, method) => $emit('request-merge', target, method)"
+              @load-labels="$emit('load-labels', $event)"
+              @retry-load-labels="$emit('retry-load-labels', $event)"
+              @update-labels="(target, labels) => $emit('update-labels', target, labels)"
+              @toggle-pin="$emit('toggle-pin', $event)"
+              @snooze="(target, condition) => $emit('snooze', target, condition)"
+              @unsnooze="$emit('unsnooze', $event)"
+            >
+              <template #inline-inspector>
+                <slot name="inline-inspector" :pr="pr" />
+              </template>
+            </PrCard>
+          </ul>
+        </section>
+
+        <section class="queue-group-section" aria-labelledby="queue-other-heading">
+          <div class="queue-group-head">
+            <h2 id="queue-other-heading" class="queue-group-title">Other Open Pull Requests</h2>
+            <span class="queue-group-count mono-num">{{ otherPulls.length }}</span>
+          </div>
+          <ul role="list" class="card-list">
+            <PrCard
+              v-for="pr in otherPulls"
+              :key="pr.key"
+              :pr="pr"
+              :is-selected="selectedKey === pr.key"
+              :is-checked="checkedKeys.has(pr.key)"
+              :selection-mode="checkedKeys.size > 0"
+              :now-ms="nowMs"
+              :sync-state="syncStates[pr.key]"
+              :draft-state="draftStates[pr.key]"
+              :merge-state="mergeStates[pr.key]"
+              :repo-labels-state="repoLabelsStates[pr.repository]"
+              :label-state="labelStates[pr.key]"
+              :rerun-state="rerunStates[pr.key]"
+              :triage-state="triageStates[pr.key]"
+              :shared-ci-checks="sharedCiByKey[pr.key]"
+              :recent-change="recentChangeByKey[pr.key]"
+              @select="$emit('select', $event)"
+              @toggle-check="(target, shiftKey) => $emit('toggle-check', target, shiftKey)"
+              @sync="$emit('sync', $event)"
+              @rerun-checks="$emit('rerun-checks', $event)"
+              @toggle-draft="(target, nextDraft) => $emit('toggle-draft', target, nextDraft)"
+              @request-merge="(target, method) => $emit('request-merge', target, method)"
+              @load-labels="$emit('load-labels', $event)"
+              @retry-load-labels="$emit('retry-load-labels', $event)"
+              @update-labels="(target, labels) => $emit('update-labels', target, labels)"
+              @toggle-pin="$emit('toggle-pin', $event)"
+              @snooze="(target, condition) => $emit('snooze', target, condition)"
+              @unsnooze="$emit('unsnooze', $event)"
+            >
+              <template #inline-inspector>
+                <slot name="inline-inspector" :pr="pr" />
+              </template>
+            </PrCard>
+          </ul>
+        </section>
+      </div>
+
       <ul v-else role="list" class="card-list">
         <PrCard
           v-for="pr in pullRequests"
@@ -211,6 +301,7 @@ import type {
 } from '@/composables/use-dashboard-state';
 import type { BucketFilter } from '@/composables/use-url-state';
 import type { MergeMethod, PrView, SnapshotMission, SnoozeCondition } from '@/types/pr';
+import { isPrPinned } from '@/utils/triage';
 
 interface Props {
   pullRequests: PrView[];
@@ -283,6 +374,29 @@ const isInboxZero = computed<boolean>(
     !props.hasSearchQuery &&
     (props.activeBucket === 'needs-me' || !props.hasFilters || props.snoozedCount > 0),
 );
+
+const priorityPulls = computed<PrView[]>(() =>
+  props.pullRequests.filter((pr) => isPrPinned(pr) || pr.bucket === 'needs-me'),
+);
+
+const otherPulls = computed<PrView[]>(() =>
+  props.pullRequests.filter((pr) => !isPrPinned(pr) && pr.bucket !== 'needs-me'),
+);
+
+const showPrioritySplit = computed<boolean>(
+  () =>
+    props.activeBucket === '' &&
+    !props.groupByMission &&
+    priorityPulls.value.length > 0 &&
+    otherPulls.value.length > 0,
+);
+
+const priorityGroupHeading = computed<string>(() => {
+  const hasPinnedNonUrgent = priorityPulls.value.some(
+    (pr) => isPrPinned(pr) && pr.bucket !== 'needs-me',
+  );
+  return hasPinnedNonUrgent ? 'Pinned & Needs Your Action' : 'Needs Your Action';
+});
 
 const missionGroups = computed<Array<{ mission: SnapshotMission; pullRequests: PrView[] }>>(() => {
   if (!props.groupByMission || props.missions.length === 0) {
@@ -578,5 +692,48 @@ const emptyHint = computed<string>(() => {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--ink-muted);
+}
+
+.queue-priority-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.queue-group-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.queue-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-inline: 0.1rem;
+}
+
+.queue-group-title {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.queue-group-title.priority {
+  color: var(--accent-amber);
+}
+
+.queue-group-count {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.queue-group-count.priority {
+  color: var(--accent-amber);
 }
 </style>

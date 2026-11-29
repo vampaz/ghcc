@@ -27,7 +27,7 @@
       <span class="kpi-label">Ready to Merge</span>
       <span class="kpi-main">
         <span class="kpi-value mono-num" data-tone="ok">{{ readyCount }}</span>
-        <span class="kpi-sub">{{ readyCount > 0 ? 'merge now' : 'none ready' }}</span>
+        <span class="kpi-sub tabular">{{ readySubLabel }}</span>
       </span>
     </button>
 
@@ -79,6 +79,7 @@ import { computed } from 'vue';
 import type { BucketFilter } from '@/composables/use-url-state';
 import type { PrView } from '@/types/pr';
 import { formatIdleCompact } from '@/utils/format';
+import { isPrReadyToMerge } from '@/utils/ready-to-merge';
 
 interface Props {
   pullRequests: PrView[];
@@ -117,9 +118,24 @@ const needsReview = computed<number>(
   () => needsMePrs.value.filter((pr) => pr.sources.includes('review-requested')).length,
 );
 
-const readyCount = computed<number>(
-  () => props.pullRequests.filter((pr) => pr.bucket === 'ready').length,
-);
+const readyPrs = computed<PrView[]>(() => props.pullRequests.filter((pr) => isPrReadyToMerge(pr)));
+
+const readyCount = computed<number>(() => readyPrs.value.length);
+
+const readySubLabel = computed<string>(() => {
+  if (readyCount.value === 0) {
+    return 'none ready';
+  }
+  const authoredCount = readyPrs.value.filter((pr) => pr.sources.includes('authored')).length;
+  const teamCount = readyCount.value - authoredCount;
+  if (authoredCount > 0 && teamCount > 0) {
+    return `${authoredCount} yours · ${teamCount} team`;
+  }
+  if (teamCount > 0) {
+    return `${teamCount} team ready`;
+  }
+  return 'merge now';
+});
 
 const waitingPrs = computed<PrView[]>(() =>
   props.pullRequests.filter(
