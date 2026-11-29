@@ -587,6 +587,7 @@
             :current-reviewers="inspector.detail.reviewers"
             :repo-reviewers-state="repoReviewersState"
             :pr-reviewers-state="prReviewersState"
+            :reviewer-load-by-login="reviewerLoadByLogin"
             @load-reviewers="$emit('load-reviewers', $event)"
             @retry-load="$emit('retry-load-reviewers', $event)"
             @update-reviewers="(target, changes) => $emit('update-reviewers', target, changes)"
@@ -949,6 +950,7 @@ interface Props {
   threadActionStates?: Record<string, ThreadActionState>;
   repoReviewersState?: RepoReviewersState;
   prReviewersState?: PrReviewersState;
+  reviewerLoadByLogin?: Record<string, number>;
   flakyChecks?: FlakyCheckSummary[];
   missionSiblings?: PrView[];
 }
@@ -969,6 +971,7 @@ const props = withDefaults(defineProps<Props>(), {
   threadActionStates: () => ({}),
   repoReviewersState: () => IDLE_REPO_REVIEWERS_STATE,
   prReviewersState: () => IDLE_PR_REVIEWERS_STATE,
+  reviewerLoadByLogin: () => ({}),
   flakyChecks: () => [],
   missionSiblings: () => [],
 });

@@ -151,6 +151,7 @@
               :thread-action-states="threadActionStates"
               :repo-reviewers-state="repoReviewersStates[pr.repository]"
               :pr-reviewers-state="prReviewersStates[pr.key]"
+              :reviewer-load-by-login="reviewerLoad.loadByLogin"
               :flaky-checks="flakyChecks"
               :mission-siblings="missionSiblingsFor(pr)"
               @close="closeInspector"
@@ -215,6 +216,7 @@
                 :thread-action-states="threadActionStates"
                 :repo-reviewers-state="repoReviewersStates[pr.repository]"
                 :pr-reviewers-state="prReviewersStates[pr.key]"
+                :reviewer-load-by-login="reviewerLoad.loadByLogin"
                 :flaky-checks="flakyChecks"
                 :mission-siblings="missionSiblingsFor(pr)"
                 @close="closeInspector"
@@ -276,6 +278,7 @@
                 :thread-action-states="threadActionStates"
                 :repo-reviewers-state="repoReviewersStates[pr.repository]"
                 :pr-reviewers-state="prReviewersStates[pr.key]"
+                :reviewer-load-by-login="reviewerLoad.loadByLogin"
                 :flaky-checks="flakyChecks"
                 :mission-siblings="missionSiblingsFor(pr)"
                 @close="closeInspector"
@@ -304,6 +307,12 @@
               />
             </template>
           </WaitingPanel>
+
+          <ReviewerLoadPanel
+            :entries="reviewerLoad.entries"
+            :active-query="q"
+            @filter-reviewer="onFilterByReviewer"
+          />
         </aside>
       </div>
     </main>
@@ -364,6 +373,7 @@
       :thread-action-states="threadActionStates"
       :repo-reviewers-state="selectedPr ? repoReviewersStates[selectedPr.repository] : undefined"
       :pr-reviewers-state="selectedPr ? prReviewersStates[selectedPr.key] : undefined"
+      :reviewer-load-by-login="reviewerLoad.loadByLogin"
       :flaky-checks="flakyChecks"
       :mission-siblings="missionSiblingsFor(selectedPr)"
       @close="closeInspector"
@@ -433,6 +443,7 @@ import MermaidFullscreenDialog from '@/components/MermaidFullscreenDialog.vue';
 import PrInspector from '@/components/PrInspector.vue';
 import ReadyPanel from '@/components/ReadyPanel.vue';
 import RecentChangesStrip from '@/components/RecentChangesStrip.vue';
+import ReviewerLoadPanel from '@/components/ReviewerLoadPanel.vue';
 import WaitingPanel from '@/components/WaitingPanel.vue';
 import WarningStrip from '@/components/WarningStrip.vue';
 import { useDashboardState } from '@/composables/use-dashboard-state';
@@ -461,6 +472,7 @@ import {
   presetFiltersToDashboardFilters,
 } from '@/utils/presets';
 import { isPrReadyToMerge } from '@/utils/ready-to-merge';
+import { deriveReviewerLoad } from '@/utils/reviewer-load';
 import {
   diffSnapshots,
   mergeRecentChanges,
@@ -792,6 +804,16 @@ function matchesSearchAndRepo(pr: PrView): boolean {
   if (!query) {
     return true;
   }
+  if (query.startsWith('reviewer:')) {
+    const target = query.slice('reviewer:'.length).trim().replace(/^@/, '');
+    if (!target) {
+      return true;
+    }
+    return pr.review.pending.some((reviewer) => {
+      const normalized = reviewer.toLowerCase().replace(/^@/, '');
+      return normalized === target;
+    });
+  }
   return (
     pr.key.toLowerCase().includes(query) ||
     pr.title.toLowerCase().includes(query) ||
@@ -799,8 +821,16 @@ function matchesSearchAndRepo(pr: PrView): boolean {
     pr.headRefName.toLowerCase().includes(query) ||
     pr.author.toLowerCase().includes(query) ||
     pr.labels.some((label) => label.name.toLowerCase().includes(query)) ||
+    pr.review.pending.some((reviewer) => reviewer.toLowerCase().includes(query)) ||
     pr.ci.failing.some((check) => check.name.toLowerCase().includes(query))
   );
+}
+
+const reviewerLoad = computed(() => deriveReviewerLoad(ownershipFilteredPulls.value));
+
+function onFilterByReviewer(login: string): void {
+  const token = `reviewer:${login}`;
+  q.value = q.value.trim().toLowerCase() === token.toLowerCase() ? '' : token;
 }
 
 function onToggleRepo(repoName: string, allRepos: string[]): void {

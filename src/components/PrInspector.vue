@@ -52,6 +52,7 @@
         :thread-action-states="threadActionStates"
         :repo-reviewers-state="repoReviewersState"
         :pr-reviewers-state="prReviewersState"
+        :reviewer-load-by-login="reviewerLoadByLogin"
         :flaky-checks="flakyChecks"
         :mission-siblings="missionSiblings"
         @retry="$emit('retry', $event)"
@@ -120,6 +121,7 @@
       :thread-action-states="threadActionStates"
       :repo-reviewers-state="repoReviewersState"
       :pr-reviewers-state="prReviewersState"
+      :reviewer-load-by-login="reviewerLoadByLogin"
       :flaky-checks="flakyChecks"
       :mission-siblings="missionSiblings"
       @retry="$emit('retry', $event)"
@@ -214,6 +216,7 @@ interface Props {
   threadActionStates?: Record<string, ThreadActionState>;
   repoReviewersState?: RepoReviewersState;
   prReviewersState?: PrReviewersState;
+  reviewerLoadByLogin?: Record<string, number>;
   flakyChecks?: FlakyCheckSummary[];
   missionSiblings?: PrView[];
 }
@@ -234,6 +237,7 @@ const props = withDefaults(defineProps<Props>(), {
   threadActionStates: () => ({}),
   repoReviewersState: () => IDLE_REPO_REVIEWERS_STATE,
   prReviewersState: () => IDLE_PR_REVIEWERS_STATE,
+  reviewerLoadByLogin: () => ({}),
   flakyChecks: () => [],
   missionSiblings: () => [],
 });

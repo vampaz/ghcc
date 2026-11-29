@@ -1811,7 +1811,7 @@ describe('DashboardApp', () => {
 
     // Ready to Merge section appears before Waiting on Others inside .context-rail
     const railSections = wrapper.findAll('.context-rail > section');
-    expect(railSections).toHaveLength(2);
+    expect(railSections.length).toBeGreaterThanOrEqual(2);
     expect(railSections[0]!.find('h2').text()).toBe('Ready to Merge');
     expect(railSections[1]!.find('h2').text()).toBe('Waiting on Others');
 
@@ -3001,6 +3001,43 @@ describe('DashboardApp', () => {
     await flushPromises();
     expect(autoMergeCalls).toHaveLength(2);
     expect(autoMergeCalls[1]!.enabled).toBe(false);
+
+    wrapper.unmount();
+  });
+
+  it('shows Reviewer Load bottleneck panel and filters PRs when clicking a reviewer', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/presets') {
+        return new Response(JSON.stringify({ presets: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify(makeSnapshot()), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: '"load-1"' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    const loadPanel = wrapper.find('.reviewer-load-panel');
+    expect(loadPanel.exists()).toBe(true);
+    expect(loadPanel.text()).toContain('Reviewer Load');
+    expect(loadPanel.text()).toContain('@ana');
+
+    await loadPanel
+      .findAll('.load-btn')
+      .find((b) => b.text().includes('@ana'))!
+      .trigger('click');
+    await flushPromises();
+
+    expect(wrapper.findAll('.action-queue .pr-card').length).toBeGreaterThanOrEqual(1);
+    expect(wrapper.find('.action-queue .pr-card').text()).toContain('acme/core-api#101');
+    expect(wrapper.find('.action-queue').text()).not.toContain('acme/web-app#202');
 
     wrapper.unmount();
   });

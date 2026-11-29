@@ -99,6 +99,17 @@
               <span class="picker-item-name">@{{ option.login }}</span>
               <span v-if="option.name" class="picker-item-desc">{{ option.name }}</span>
             </span>
+            <span
+              class="picker-load-badge mono-num"
+              :data-level="loadLevelFor(option.login)"
+              :title="`${loadCountFor(option.login)} open review(s) pending`"
+            >
+              {{
+                loadCountFor(option.login) === 0
+                  ? 'light · 0'
+                  : `${loadCountFor(option.login)} pend`
+              }}
+            </span>
           </button>
         </div>
       </div>
@@ -116,17 +127,20 @@ import {
   type RepoReviewersState,
 } from '@/composables/use-dashboard-state';
 import type { PrReviewerDetail, PrView, RepoReviewerOption } from '@/types/pr';
+import { classifyReviewerLoad, type ReviewerLoadLevel } from '@/utils/reviewer-load';
 
 interface Props {
   pr: PrView;
   currentReviewers: PrReviewerDetail[];
   repoReviewersState?: RepoReviewersState;
   prReviewersState?: PrReviewersState;
+  reviewerLoadByLogin?: Record<string, number>;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   repoReviewersState: () => IDLE_REPO_REVIEWERS_STATE,
   prReviewersState: () => IDLE_PR_REVIEWERS_STATE,
+  reviewerLoadByLogin: () => ({}),
 });
 
 const emit = defineEmits<{
@@ -172,14 +186,33 @@ function isPendingRequested(login: string): boolean {
   return pendingUserLogins.value.has(login.toLowerCase());
 }
 
+function loadCountFor(login: string): number {
+  return props.reviewerLoadByLogin[login.toLowerCase()] ?? 0;
+}
+
+function loadLevelFor(login: string): ReviewerLoadLevel {
+  return classifyReviewerLoad(loadCountFor(login));
+}
+
 const availableOptions = computed<RepoReviewerOption[]>(() => {
   if (props.repoReviewersState.status !== 'ready') {
     return [];
   }
   const authorLower = props.pr.author.toLowerCase();
-  return props.repoReviewersState.reviewers.filter(
-    (opt) => opt.login.toLowerCase() !== authorLower,
-  );
+  return [...props.repoReviewersState.reviewers]
+    .filter((opt) => opt.login.toLowerCase() !== authorLower)
+    .sort((a, b) => {
+      const aSelected = isPendingRequested(a.login) ? 0 : 1;
+      const bSelected = isPendingRequested(b.login) ? 0 : 1;
+      if (aSelected !== bSelected) {
+        return aSelected - bSelected;
+      }
+      const loadDiff = loadCountFor(a.login) - loadCountFor(b.login);
+      if (loadDiff !== 0) {
+        return loadDiff;
+      }
+      return a.login.localeCompare(b.login);
+    });
 });
 
 const filteredOptions = computed<RepoReviewerOption[]>(() => {
@@ -524,5 +557,35 @@ onUnmounted(() => {
 .picker-item-desc {
   font-size: 0.7rem;
   color: var(--ink-secondary);
+}
+
+.picker-load-badge {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  padding: 0.08rem 0.38rem;
+  border-radius: 0.3rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-muted);
+  color: var(--ink-secondary);
+}
+
+.picker-load-badge[data-level='light'] {
+  border-color: color-mix(in srgb, var(--accent-emerald) 45%, transparent);
+  background-color: var(--accent-emerald-bg);
+  color: var(--accent-emerald);
+}
+
+.picker-load-badge[data-level='moderate'] {
+  border-color: color-mix(in srgb, var(--accent-amber) 45%, transparent);
+  background-color: var(--accent-amber-bg);
+  color: var(--accent-amber);
+}
+
+.picker-load-badge[data-level='heavy'] {
+  border-color: color-mix(in srgb, var(--accent-red) 50%, transparent);
+  background-color: var(--accent-red-bg);
+  color: var(--accent-red);
 }
 </style>

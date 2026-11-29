@@ -135,3 +135,80 @@ test('supports two-step arm when green and disarm auto-merge in the PR inspector
   await expect.poll(() => requests.length).toBe(2);
   await expect(inspector.getByRole('button', { name: 'Arm when green' })).toBeVisible();
 });
+
+test('displays reviewer load bottlenecks and highlights lightest-loaded reviewers in picker', async ({
+  page,
+}) => {
+  const base = makeSnapshot();
+  const snapshot = makeSnapshot({
+    pullRequests: base.pullRequests.map((pr) => {
+      if (pr.key === 'acme/core-api#101') {
+        return { ...pr, review: { ...pr.review, pending: ['ana'] } };
+      }
+      if (pr.key === 'acme/worker#303' || pr.key === 'acme/worker#304') {
+        return { ...pr, review: { ...pr.review, pending: ['leo'] } };
+      }
+      return { ...pr, review: { ...pr.review, pending: [] } };
+    }),
+  });
+
+  await page.route('**/api/presets', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ presets: [] }),
+    });
+  });
+
+  await page.route('**/api/snapshot', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { etag: '"e2e-load"' },
+      body: JSON.stringify(snapshot),
+    });
+  });
+
+  await page.route('**/api/pull/acme/core-api/101', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(makePrDetail(snapshot.pullRequests[0]!)),
+    });
+  });
+
+  await page.route('**/api/repo/acme/core-api/reviewers', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        repository: 'acme/core-api',
+        reviewers: [
+          { login: 'leo', kind: 'user', name: 'Leo Busy' },
+          { login: 'zoe', kind: 'user', name: 'Zoe Free' },
+        ],
+      }),
+    });
+  });
+
+  await page.goto('/');
+
+  const loadPanel = page.locator('.reviewer-load-panel');
+  await expect(loadPanel).toBeVisible();
+  await expect(loadPanel).toContainText('@leo');
+  await expect(loadPanel).toContainText('2 pending');
+
+  // Clicking @ana in Reviewer Load filters Action Queue to PRs awaiting @ana
+  await loadPanel.locator('.load-btn', { hasText: '@ana' }).click();
+  await expect(page.locator('.action-queue .pr-card')).toHaveCount(1);
+  await expect(page.locator('.action-queue .pr-card')).toContainText('acme/core-api#101');
+
+  // Open inspector and check ReviewerPicker shows lightest-loaded reviewer (@zoe) first
+  await page.locator('.action-queue .pr-card .pr-card-trigger').first().click();
+  const inspector = page.locator('.inspector-dialog.open');
+  await inspector.getByRole('button', { name: /Edit reviewers/i }).click();
+  const picker = page.locator('.reviewer-picker-popover');
+  await expect(picker).toBeVisible();
+  await expect(picker.locator('.picker-item').first()).toContainText('@zoe');
+  await expect(picker.locator('.picker-item').first()).toContainText('light · 0');
+});
