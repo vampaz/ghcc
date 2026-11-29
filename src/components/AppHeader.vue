@@ -31,7 +31,7 @@
             >
           </template>
           <template v-else-if="fetchedAt">
-            Updated {{ formatRelativeAge(fetchedAt, nowMs) }}
+            <span class="freshness-prefix">Updated </span>{{ formatRelativeAge(fetchedAt, nowMs) }}
             <span v-if="isStale" class="stale-badge">(stale)</span>
             <span v-else-if="nextRefreshLabel" class="freshness-next">
               · next {{ nextRefreshLabel }}
@@ -119,10 +119,16 @@
           @pointerdown="onSettingsPointerDown"
           @click="onSettingsClick"
         >
-          <CarbonIcon :name="resolvedTheme === 'dark' ? 'moon' : 'sun'" :size="14" />
-          <span class="btn-label">Settings</span>
+          <CarbonIcon
+            :name="resolvedTheme === 'dark' ? 'moon' : 'sun'"
+            :size="14"
+            class="settings-theme-icon"
+          />
+          <span class="settings-label-desktop">Settings</span>
+          <span class="settings-label-mobile">Menu</span>
+          <span v-if="isRateLimitLow" class="settings-active-dot is-warn" aria-hidden="true"></span>
           <span
-            v-if="notificationMode === 'on'"
+            v-else-if="notificationMode === 'on'"
             class="settings-active-dot"
             aria-hidden="true"
           ></span>
@@ -141,7 +147,10 @@
           @keydown.esc.stop.prevent="closeSettings(true)"
         >
           <div class="settings-head">
-            <span class="settings-title">Dashboard settings</span>
+            <div class="settings-head-meta">
+              <span class="settings-title">Dashboard settings</span>
+              <span v-if="viewerLogin" class="settings-account-mobile">@{{ viewerLogin }}</span>
+            </div>
             <button
               type="button"
               class="settings-close-btn"
@@ -153,6 +162,20 @@
           </div>
 
           <div class="settings-body">
+            <div class="mobile-menu-actions">
+              <button
+                type="button"
+                class="header-btn mobile-menu-btn"
+                @click="onMobileOpenShipRadar"
+              >
+                <CarbonIcon name="launch" :size="14" />
+                <span>Ship Radar</span>
+              </button>
+              <button type="button" class="header-btn mobile-menu-btn" @click="onMobileOpenPalette">
+                <CarbonIcon name="terminal" :size="14" />
+                <span>Commands</span>
+              </button>
+            </div>
             <div class="settings-row">
               <label for="poll-interval-select" class="settings-label">Auto-refresh</label>
               <select
@@ -537,6 +560,16 @@ function onRefreshClick(): void {
   }
   emit('refresh');
 }
+
+function onMobileOpenShipRadar(): void {
+  closeSettings(false);
+  emit('openShipRadar');
+}
+
+function onMobileOpenPalette(): void {
+  closeSettings(false);
+  emit('openPalette');
+}
 </script>
 
 <style scoped>
@@ -780,6 +813,10 @@ function onRefreshClick(): void {
   background-color: var(--accent-emerald);
 }
 
+.settings-active-dot.is-warn {
+  background-color: var(--accent-amber);
+}
+
 .header-settings-popover {
   margin: 0;
   padding: 0;
@@ -829,9 +866,39 @@ function onRefreshClick(): void {
   background-color: var(--bg-surface-muted);
 }
 
+.settings-head-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
 .settings-title {
   font-size: 0.76rem;
   font-weight: 700;
+}
+
+.settings-account-mobile {
+  display: none;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.settings-label-mobile {
+  display: none;
+}
+
+.mobile-menu-actions {
+  display: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mobile-menu-btn {
+  justify-content: center;
+  width: 100%;
 }
 
 .settings-close-btn {
@@ -923,20 +990,72 @@ function onRefreshClick(): void {
   }
 }
 
+@media (max-width: 639px), (pointer: coarse) {
+  .header-kbd {
+    display: none;
+  }
+}
+
 @media (max-width: 639px) {
   .app-header {
-    padding: 0.625rem 0.875rem;
-    gap: 0.5rem 0.75rem;
+    flex-wrap: nowrap;
+    padding: 0.5rem 0.75rem;
+    gap: 0.45rem;
   }
+
+  .header-left {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
   .header-right {
-    width: 100%;
-    justify-content: space-between;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 0.35rem;
   }
-  .rate-gauges:not(.is-low) {
+
+  .status-pill,
+  .freshness-prefix,
+  .freshness-next,
+  .ship-radar-btn,
+  .palette-trigger-btn,
+  .settings-theme-icon,
+  .settings-label-desktop,
+  .rate-gauges {
     display: none;
   }
-  .btn-label {
-    display: none;
+
+  .settings-label-mobile {
+    display: inline;
+  }
+
+  .settings-account-mobile {
+    display: inline;
+  }
+
+  .mobile-menu-actions {
+    display: grid;
+  }
+
+  .freshness-pill {
+    min-width: 0;
+    padding: 0.14rem 0.45rem;
+    font-size: 0.72rem;
+  }
+
+  .freshness-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .header-btn {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.76rem;
+    gap: 0.3rem;
   }
 }
 </style>
