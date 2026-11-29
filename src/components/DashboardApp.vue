@@ -23,25 +23,25 @@
       @toggle-notifications="toggleNotifications"
     />
 
-    <WarningStrip
-      :server-state="snapshot?.state"
-      :warnings="snapshot?.warnings"
-      :offline-message="offlineMessage"
-      :refresh-cooldown-notice="refreshCooldownNotice"
-      :graphql-rate-limit="snapshot?.rateLimit.graphql"
-      :now-ms="nowMs"
-      @retry="fetchSnapshot(true)"
-    />
-
-    <CiOutageBanner
-      :outages="ciOutages"
-      :dismissed-signatures="dismissedOutageSignatures"
-      @filter-outage="onFilterOutage"
-      @dismiss="onDismissOutage"
-    />
-
     <main class="dashboard-main">
       <div class="dashboard-controls">
+        <WarningStrip
+          :server-state="snapshot?.state"
+          :warnings="snapshot?.warnings"
+          :offline-message="offlineMessage"
+          :refresh-cooldown-notice="refreshCooldownNotice"
+          :graphql-rate-limit="snapshot?.rateLimit.graphql"
+          :now-ms="nowMs"
+          @retry="fetchSnapshot(true)"
+        />
+
+        <CiOutageBanner
+          :outages="ciOutages"
+          :dismissed-signatures="dismissedOutageSignatures"
+          @filter-outage="onFilterOutage"
+          @dismiss="onDismissOutage"
+        />
+
         <KpiStrip
           :pull-requests="activeScopedPulls"
           :active-bucket="bucket"
@@ -1877,7 +1877,6 @@ onUnmounted(() => {
 }
 
 .dashboard-shell > :deep(header),
-.dashboard-shell > :deep(.warning-strip),
 .app-footer {
   flex: 0 0 auto;
 }

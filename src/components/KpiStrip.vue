@@ -307,9 +307,36 @@ const ciStats = computed(() => {
   }
 }
 
-@media (max-width: 479px) {
+@media (max-width: 639px) {
   .kpi-strip {
-    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+
+  .kpi-tile {
+    min-height: 3.4rem;
+    padding: 0.5rem 0.625rem;
+    gap: 0.25rem;
+  }
+
+  .kpi-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.05em;
+  }
+
+  .kpi-main,
+  .kpi-health-top {
+    flex-wrap: wrap;
+    gap: 0.15rem 0.35rem;
+  }
+
+  .kpi-value {
+    font-size: 1.15rem;
+  }
+
+  .kpi-sub {
+    font-size: 0.68rem;
+    white-space: normal;
+    line-height: 1.2;
   }
 }
 </style>

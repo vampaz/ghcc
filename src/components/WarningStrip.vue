@@ -123,7 +123,7 @@ function severityFor(code: WarningCode): 'error' | 'warn' | 'info' {
 
 <style scoped>
 .warning-strip {
-  padding: 0.5rem 1.25rem 0;
+  padding: 0;
 }
 
 .warning-items {
@@ -190,11 +190,5 @@ function severityFor(code: WarningCode): 'error' | 'warn' | 'info' {
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
-}
-
-@media (max-width: 639px) {
-  .warning-strip {
-    padding: 0.5rem 0.875rem 0;
-  }
 }
 </style>

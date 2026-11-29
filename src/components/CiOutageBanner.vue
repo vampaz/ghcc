@@ -82,9 +82,7 @@ const visibleOutages = computed<CiOutageAlert[]>(() =>
 .outage-strip {
   flex: 0 0 auto;
   inline-size: 100%;
-  max-inline-size: 90rem;
-  margin-inline: auto;
-  padding: 0.5rem 1.25rem 0;
+  padding: 0;
 }
 
 .outage-list {
@@ -184,8 +182,14 @@ const visibleOutages = computed<CiOutageAlert[]>(() =>
 }
 
 @media (max-width: 639px) {
-  .outage-strip {
-    padding: 0.5rem 0.875rem 0;
+  .outage-row {
+    gap: 0.35rem 0.5rem;
+    padding: 0.45rem 0.6rem;
+    font-size: 0.76rem;
+  }
+
+  .outage-authors {
+    display: none;
   }
 }
 </style>

@@ -14,39 +14,6 @@
       </button>
     </div>
 
-    <label for="include-drafts" class="drafts-checkbox" :class="{ active: drafts }">
-      <input
-        id="include-drafts"
-        type="checkbox"
-        class="drafts-checkbox-input"
-        :checked="drafts"
-        @change="onDraftsChange"
-      />
-      <span class="drafts-checkbox-label">
-        Include drafts
-        <span class="drafts-count mono-num">({{ draftCount }})</span>
-      </span>
-    </label>
-
-    <label
-      v-if="snoozedCount > 0 || snoozed"
-      for="include-snoozed"
-      class="drafts-checkbox"
-      :class="{ active: snoozed }"
-    >
-      <input
-        id="include-snoozed"
-        type="checkbox"
-        class="drafts-checkbox-input"
-        :checked="snoozed"
-        @change="onSnoozedChange"
-      />
-      <span class="drafts-checkbox-label">
-        Show snoozed
-        <span class="drafts-count mono-num">({{ snoozedCount }})</span>
-      </span>
-    </label>
-
     <div class="control-item search-wrap">
       <label for="pr-search" class="visually-hidden">Search pull requests</label>
       <input
@@ -62,35 +29,94 @@
       <kbd v-if="!q" class="search-kbd" aria-hidden="true">/</kbd>
     </div>
 
-    <RepoPicker
-      :pull-requests="pullRequests"
-      :repo-selection="repoSelection"
-      :include-drafts="drafts"
-      @toggle-repo="onToggleRepo"
-      @toggle-all="onToggleAll"
-    />
-
-    <PresetPicker
-      :saved-presets="savedPresets"
-      :saving="presetsSaving"
-      :error="presetsError"
-      @apply-preset="$emit('apply-preset', $event)"
-      @save-preset="$emit('save-preset', $event)"
-      @delete-preset="$emit('delete-preset', $event)"
-    />
-
     <button
-      v-if="missionCount > 0 || groupByMission"
       type="button"
-      class="mission-toggle-btn"
-      :class="{ active: groupByMission }"
-      :aria-pressed="groupByMission ? 'true' : 'false'"
-      @click="$emit('update:groupByMission', !groupByMission)"
+      class="mobile-filters-toggle"
+      :class="{ active: mobileFiltersOpen || secondaryActiveCount > 0 }"
+      :aria-expanded="mobileFiltersOpen ? 'true' : 'false'"
+      aria-controls="mobile-secondary-filters"
+      @click="mobileFiltersOpen = !mobileFiltersOpen"
     >
-      <CarbonIcon name="branch" :size="13" />
-      <span>Missions</span>
-      <span class="mission-count mono-num">({{ missionCount }})</span>
+      <span>Filters</span>
+      <span v-if="secondaryActiveCount > 0" class="mobile-filters-badge mono-num">
+        {{ secondaryActiveCount }}
+      </span>
+      <CarbonIcon
+        name="chevron-down"
+        :size="13"
+        class="mobile-filters-chevron"
+        :class="{ open: mobileFiltersOpen }"
+      />
     </button>
+
+    <div
+      id="mobile-secondary-filters"
+      class="secondary-filters"
+      :class="{ open: mobileFiltersOpen }"
+    >
+      <label for="include-drafts" class="drafts-checkbox" :class="{ active: drafts }">
+        <input
+          id="include-drafts"
+          type="checkbox"
+          class="drafts-checkbox-input"
+          :checked="drafts"
+          @change="onDraftsChange"
+        />
+        <span class="drafts-checkbox-label">
+          Include drafts
+          <span class="drafts-count mono-num">({{ draftCount }})</span>
+        </span>
+      </label>
+
+      <label
+        v-if="snoozedCount > 0 || snoozed"
+        for="include-snoozed"
+        class="drafts-checkbox"
+        :class="{ active: snoozed }"
+      >
+        <input
+          id="include-snoozed"
+          type="checkbox"
+          class="drafts-checkbox-input"
+          :checked="snoozed"
+          @change="onSnoozedChange"
+        />
+        <span class="drafts-checkbox-label">
+          Show snoozed
+          <span class="drafts-count mono-num">({{ snoozedCount }})</span>
+        </span>
+      </label>
+
+      <RepoPicker
+        :pull-requests="pullRequests"
+        :repo-selection="repoSelection"
+        :include-drafts="drafts"
+        @toggle-repo="onToggleRepo"
+        @toggle-all="onToggleAll"
+      />
+
+      <PresetPicker
+        :saved-presets="savedPresets"
+        :saving="presetsSaving"
+        :error="presetsError"
+        @apply-preset="$emit('apply-preset', $event)"
+        @save-preset="$emit('save-preset', $event)"
+        @delete-preset="$emit('delete-preset', $event)"
+      />
+
+      <button
+        v-if="missionCount > 0 || groupByMission"
+        type="button"
+        class="mission-toggle-btn"
+        :class="{ active: groupByMission }"
+        :aria-pressed="groupByMission ? 'true' : 'false'"
+        @click="$emit('update:groupByMission', !groupByMission)"
+      >
+        <CarbonIcon name="branch" :size="13" />
+        <span>Missions</span>
+        <span class="mission-count mono-num">({{ missionCount }})</span>
+      </button>
+    </div>
 
     <button
       v-if="bucket"
@@ -174,6 +200,7 @@ const emit = defineEmits<{
 }>();
 
 const searchInputRef = ref<HTMLInputElement | null>(null);
+const mobileFiltersOpen = ref<boolean>(false);
 let suppressSlashUntil = 0;
 
 const viewOptions: Array<{ value: ViewFilter; label: string }> = [
@@ -198,6 +225,23 @@ const bucketLabel = computed<string>(() => {
     default:
       return '';
   }
+});
+
+const secondaryActiveCount = computed<number>(() => {
+  let count = 0;
+  if (props.drafts) {
+    count++;
+  }
+  if (props.snoozed) {
+    count++;
+  }
+  if (props.repoSelection.mode !== 'all') {
+    count++;
+  }
+  if (props.groupByMission) {
+    count++;
+  }
+  return count;
 });
 
 const hasActiveFilters = computed<boolean>(() => {
@@ -497,6 +541,99 @@ defineExpose({ focusSearch });
 .mission-count {
   font-size: 0.72rem;
   opacity: 0.85;
+}
+
+.mobile-filters-toggle {
+  display: none;
+  align-items: center;
+  gap: 0.35rem;
+  min-block-size: 2rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mobile-filters-toggle:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--ink-primary);
+}
+
+.mobile-filters-toggle.active {
+  border-color: var(--accent-blue);
+  background-color: var(--accent-blue-bg);
+  color: var(--accent-blue);
+  font-weight: 600;
+}
+
+.mobile-filters-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background-color: var(--accent-blue);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.mobile-filters-chevron {
+  transition: transform 120ms ease;
+}
+
+.mobile-filters-chevron.open {
+  transform: rotate(180deg);
+}
+
+.secondary-filters {
+  display: contents;
+}
+
+@media (max-width: 639px) {
+  .filter-bar {
+    gap: 0.45rem;
+  }
+
+  .filter-group {
+    flex: 1 1 100%;
+    display: flex;
+  }
+
+  .seg-btn {
+    flex: 1 1 auto;
+    padding-inline: 0.4rem;
+    text-align: center;
+  }
+
+  .search-wrap {
+    flex: 1 1 0;
+  }
+
+  .mobile-filters-toggle {
+    display: inline-flex;
+    flex: 0 0 auto;
+  }
+
+  .secondary-filters {
+    display: none;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    padding-top: 0.1rem;
+  }
+
+  .secondary-filters.open {
+    display: flex;
+  }
 }
 
 @media (max-width: 639px), (pointer: coarse) {
