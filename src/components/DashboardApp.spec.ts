@@ -3041,4 +3041,70 @@ describe('DashboardApp', () => {
 
     wrapper.unmount();
   });
+
+  it('opens Ship / Deploy Radar dialog and renders unshipped merged PRs with risk labels', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/presets') {
+        return new Response(JSON.stringify({ presets: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/ship-radar')) {
+        return new Response(
+          JSON.stringify({
+            fetchedAt: '2026-11-29T10:55:00Z',
+            repositories: [
+              {
+                repository: 'acme/core-api',
+                defaultBranch: 'master',
+                latestShip: {
+                  kind: 'release',
+                  name: 'v3.2.0',
+                  shippedAt: '2026-11-27T10:00:00Z',
+                  url: 'https://github.com/acme/core-api/releases/tag/v3.2.0',
+                },
+                unshippedPulls: [
+                  {
+                    number: 99,
+                    title: 'feat: migrate billing schema',
+                    url: 'https://github.com/acme/core-api/pull/99',
+                    author: 'alice',
+                    mergedAt: '2026-11-28T15:00:00Z',
+                    labels: [{ name: 'Has migration', color: 'f97316' }],
+                    riskLabels: ['Has migration'],
+                  },
+                ],
+                unshippedCount: 1,
+                riskCount: 1,
+                mode: 'since-release',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify(makeSnapshot()), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: '"radar-1"' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    await wrapper.find('.ship-radar-btn').trigger('click');
+    await flushPromises();
+
+    const dialog = wrapper.find('.ship-radar-dialog');
+    expect(dialog.attributes('open')).toBeDefined();
+    expect(dialog.text()).toContain('Ship / Deploy Radar');
+    expect(dialog.text()).toContain('v3.2.0');
+    expect(dialog.text()).toContain('1 unshipped');
+    expect(dialog.text()).toContain('Has migration');
+
+    wrapper.unmount();
+  });
 });

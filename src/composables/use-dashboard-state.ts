@@ -13,6 +13,7 @@ import type {
   RerunFailedChecksResponse,
   ReviewEvent,
   SavedFilterPreset,
+  ShipRadarResponse,
   SnapshotResponse,
   SnoozeCondition,
   SubmitReviewResponse,
@@ -68,6 +69,14 @@ export type PrAutoMergeState =
   | { status: 'error'; error: string };
 
 export const IDLE_PR_AUTO_MERGE_STATE: PrAutoMergeState = { status: 'idle' };
+
+export type ShipRadarState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'ready'; data: ShipRadarResponse }
+  | { status: 'error'; error: string };
+
+export const IDLE_SHIP_RADAR_STATE: ShipRadarState = { status: 'idle' };
 
 export type PrMergeState =
   | { status: 'idle' }
@@ -433,6 +442,7 @@ export function useDashboardState(
   const savedPresets = ref<SavedFilterPreset[]>([]);
   const presetsSaving = ref<boolean>(false);
   const presetsError = ref<string | null>(null);
+  const shipRadarState = ref<ShipRadarState>(IDLE_SHIP_RADAR_STATE);
 
   const inspector = ref<InspectorState>({
     status: 'closed',
@@ -2004,6 +2014,35 @@ export function useDashboardState(
     }
   }
 
+  async function loadShipRadar(force = false): Promise<void> {
+    if (shipRadarState.value.status === 'loading') {
+      return;
+    }
+    if (!force && shipRadarState.value.status === 'ready') {
+      return;
+    }
+    shipRadarState.value = { status: 'loading' };
+    try {
+      const response = await fetchFn(force ? '/api/ship-radar?force=1' : '/api/ship-radar');
+      const data = (await response.json().catch(() => null)) as
+        | (ShipRadarResponse & { error?: string })
+        | null;
+      if (!response.ok || !data || !Array.isArray(data.repositories)) {
+        shipRadarState.value = {
+          status: 'error',
+          error: data?.error ?? `Failed to load ship radar (HTTP ${response.status})`,
+        };
+        return;
+      }
+      shipRadarState.value = { status: 'ready', data };
+    } catch (error) {
+      shipRadarState.value = {
+        status: 'error',
+        error: error instanceof Error ? error.message : 'Failed to load ship radar',
+      };
+    }
+  }
+
   onMounted(() => {
     void fetchSnapshot(false);
     void loadPresets();
@@ -2063,7 +2102,9 @@ export function useDashboardState(
     savedPresets,
     presetsSaving,
     presetsError,
+    shipRadarState,
     fetchSnapshot,
+    loadShipRadar,
     syncPullRequest,
     rerunPullChecks,
     loadCheckSummary,

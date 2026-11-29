@@ -429,3 +429,33 @@ export interface SavedFilterPreset {
 export interface PresetsResponse {
   presets: SavedFilterPreset[];
 }
+
+export interface ShipRadarPull {
+  number: number;
+  title: string;
+  url: string;
+  author: string;
+  mergedAt: string;
+  labels: Array<{ name: string; color: string }>;
+  riskLabels: string[];
+}
+
+export interface RepoShipRadar {
+  repository: string;
+  defaultBranch: string;
+  latestShip: {
+    kind: 'release' | 'tag';
+    name: string;
+    shippedAt: string;
+    url: string | null;
+  } | null;
+  unshippedPulls: ShipRadarPull[];
+  unshippedCount: number;
+  riskCount: number;
+  mode: 'since-release' | 'recent-merged';
+}
+
+export interface ShipRadarResponse {
+  fetchedAt: string;
+  repositories: RepoShipRadar[];
+}

@@ -212,3 +212,74 @@ test('displays reviewer load bottlenecks and highlights lightest-loaded reviewer
   await expect(picker.locator('.picker-item').first()).toContainText('@zoe');
   await expect(picker.locator('.picker-item').first()).toContainText('light · 0');
 });
+
+test('opens Ship / Deploy Radar dialog and shows unshipped merged PRs with risk labels', async ({
+  page,
+}) => {
+  const snapshot = makeSnapshot();
+
+  await page.route('**/api/presets', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ presets: [] }),
+    });
+  });
+
+  await page.route('**/api/snapshot', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { etag: '"e2e-radar"' },
+      body: JSON.stringify(snapshot),
+    });
+  });
+
+  await page.route('**/api/ship-radar*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        fetchedAt: '2026-11-29T10:55:00Z',
+        repositories: [
+          {
+            repository: 'acme/core-api',
+            defaultBranch: 'master',
+            latestShip: {
+              kind: 'release',
+              name: 'v3.2.0',
+              shippedAt: '2026-11-27T10:00:00Z',
+              url: 'https://github.com/acme/core-api/releases/tag/v3.2.0',
+            },
+            unshippedPulls: [
+              {
+                number: 99,
+                title: 'feat: migrate billing schema',
+                url: 'https://github.com/acme/core-api/pull/99',
+                author: 'alice',
+                mergedAt: '2026-11-28T15:00:00Z',
+                labels: [{ name: 'Has migration', color: 'f97316' }],
+                riskLabels: ['Has migration'],
+              },
+            ],
+            unshippedCount: 1,
+            riskCount: 1,
+            mode: 'since-release',
+          },
+        ],
+      }),
+    });
+  });
+
+  await page.goto('/');
+
+  await page.getByRole('button', { name: 'Open Ship / Deploy Radar' }).click();
+  const dialog = page.locator('.ship-radar-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('v3.2.0');
+  await expect(dialog).toContainText('1 unshipped');
+  await expect(dialog).toContainText('Has migration');
+
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
+});

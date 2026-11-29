@@ -79,6 +79,7 @@
           @apply-preset="onApplyPreset"
           @save-preset="onSavePreset"
           @delete-preset="onDeletePreset"
+          @open-ship-radar="openShipRadar"
           @clear="resetFilters"
         />
 
@@ -423,6 +424,14 @@
 
     <CommandPaletteDialog :open="paletteOpen" :commands="paletteCommands" @close="closePalette" />
 
+    <ShipRadarDialog
+      :open="shipRadarOpen"
+      :radar-state="shipRadarState"
+      :now-ms="nowMs"
+      @close="closeShipRadar"
+      @refresh="loadShipRadar(true)"
+    />
+
     <div class="visually-hidden" aria-live="polite" aria-atomic="true">
       {{ announcement }}
     </div>
@@ -444,6 +453,7 @@ import PrInspector from '@/components/PrInspector.vue';
 import ReadyPanel from '@/components/ReadyPanel.vue';
 import RecentChangesStrip from '@/components/RecentChangesStrip.vue';
 import ReviewerLoadPanel from '@/components/ReviewerLoadPanel.vue';
+import ShipRadarDialog from '@/components/ShipRadarDialog.vue';
 import WaitingPanel from '@/components/WaitingPanel.vue';
 import WarningStrip from '@/components/WarningStrip.vue';
 import { useDashboardState } from '@/composables/use-dashboard-state';
@@ -517,7 +527,9 @@ const {
   savedPresets,
   presetsSaving,
   presetsError,
+  shipRadarState,
   fetchSnapshot,
+  loadShipRadar,
   syncPullRequest,
   rerunPullChecks,
   loadCheckSummary,
@@ -663,6 +675,7 @@ const {
 } = useUrlState();
 
 const paletteOpen = ref<boolean>(false);
+const shipRadarOpen = ref<boolean>(false);
 const checkedKeys = ref<Set<string>>(new Set());
 const lastCheckedKey = ref<string | null>(null);
 const bulkState = ref<BulkActionState>(IDLE_BULK_ACTION_STATE);
@@ -674,6 +687,15 @@ function openPalette(): void {
 
 function closePalette(): void {
   paletteOpen.value = false;
+}
+
+function openShipRadar(): void {
+  shipRadarOpen.value = true;
+  void loadShipRadar(false);
+}
+
+function closeShipRadar(): void {
+  shipRadarOpen.value = false;
 }
 
 function onApplyPreset(filters: SavedFilterPreset['filters']): void {
@@ -1314,6 +1336,13 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
         groupByMission.value = !groupByMission.value;
       },
     },
+    {
+      id: 'app:ship-radar',
+      category: 'App',
+      title: 'Open Ship / Deploy Radar',
+      subtitle: 'View merged PRs not yet shipped in a release or tag',
+      run: openShipRadar,
+    },
     ...(notificationMode.value !== 'unsupported' && notificationMode.value !== 'denied'
       ? [
           {
@@ -1403,7 +1432,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 const PROTECTED_INSPECTOR_SELECTOR =
-  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn';
+  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .reviewer-load-panel, .ship-radar-dialog, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn';
 let lastPointerDownProtected = false;
 
 function isProtectedInspectorTarget(target: EventTarget | null): boolean {
@@ -1459,6 +1488,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 
   if (
     paletteOpen.value ||
+    shipRadarOpen.value ||
     event.metaKey ||
     event.ctrlKey ||
     event.altKey ||

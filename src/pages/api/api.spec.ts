@@ -22,6 +22,7 @@ import { POST as postUpdateBranch } from '@/pages/api/pull/[owner]/[repo]/[numbe
 import { isAllowedSameOriginPost, POST as postRefresh } from '@/pages/api/refresh';
 import { GET as getRepoLabels } from '@/pages/api/repo/[owner]/[repo]/labels';
 import { GET as getRepoReviewers } from '@/pages/api/repo/[owner]/[repo]/reviewers';
+import { GET as getShipRadar } from '@/pages/api/ship-radar';
 import { GET as getSnapshot } from '@/pages/api/snapshot';
 import type { TokenStore } from '@/server/auth';
 import {
@@ -2316,5 +2317,45 @@ describe('API routes (mocked fetch)', () => {
       mergeMethod: 'squash',
       expectedHeadSha: undefined,
     });
+  });
+
+  it('GET /api/ship-radar aggregates unshipped merged PRs across active repositories', async () => {
+    const runtime = getRuntime();
+    runtime.githubClient.fetchRepoShipRadar = vi.fn<
+      NonNullable<GitHubClient['fetchRepoShipRadar']>
+    >(async (owner, repo) => ({
+      repository: `${owner}/${repo}`,
+      defaultBranch: 'main',
+      latestRelease: {
+        tagName: 'v2.0.0',
+        name: 'v2.0.0',
+        publishedAt: '2026-11-27T00:00:00Z',
+        createdAt: '2026-11-27T00:00:00Z',
+        url: `https://github.com/${owner}/${repo}/releases/tag/v2.0.0`,
+      },
+      latestTag: null,
+      mergedPulls: [
+        {
+          number: 99,
+          title: 'feat: db schema update',
+          url: `https://github.com/${owner}/${repo}/pull/99`,
+          mergedAt: '2026-11-28T12:00:00Z',
+          baseRefName: 'main',
+          author: 'alice',
+          labels: [{ name: 'Has migration', color: 'f97316' }],
+        },
+      ],
+    }));
+
+    const res = await getShipRadar(
+      makeApiContext(new Request('http://127.0.0.1:4321/api/ship-radar')),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      repositories: Array<{ repository: string; unshippedCount: number; riskCount: number }>;
+    };
+    expect(body.repositories.length).toBeGreaterThanOrEqual(1);
+    expect(body.repositories[0]!.unshippedCount).toBe(1);
+    expect(body.repositories[0]!.riskCount).toBe(1);
   });
 });

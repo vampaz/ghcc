@@ -4,6 +4,7 @@ import {
   isSafeLogRedirectUrl,
   readBoundedLogTail,
 } from '@/server/ci-log-excerpt';
+import type { RawRepoShipRadar } from '@/server/derive/ship-radar';
 import type { RawPullRequest } from '@/server/derive/types';
 import { redactToken, sanitizeErrorMessage } from '@/server/redact';
 import { sanitizePrBodyHtml } from '@/server/sanitize-pr-html';
@@ -703,6 +704,11 @@ export interface GitHubClient {
   ): Promise<ProbeMergeabilityResult>;
   compareDraftBranches?(items: DraftBranchCompareItem[]): Promise<DraftBranchCompareResult>;
   fetchPullFilesBatch?(items: PullFilesBatchItem[]): Promise<PullFilesBatchResult>;
+  fetchRepoShipRadar?(
+    owner: string,
+    repo: string,
+    options?: { force?: boolean },
+  ): Promise<RawRepoShipRadar>;
   fetchPullDetail(owner: string, repo: string, number: number): Promise<PrDetailResponse>;
   updatePullBranch(
     owner: string,
@@ -1107,6 +1113,7 @@ export function createGitHubClient(deps: GitHubClientDeps): GitHubClient {
   const now = deps.now ?? (() => Date.now());
 
   const pullDetailCache = new Map<string, { fetchedAtMs: number; value: PrDetailResponse }>();
+  const shipRadarCache = new Map<string, { fetchedAtMs: number; data: RawRepoShipRadar }>();
   const pullDetailInFlight = new Map<string, Promise<PrDetailResponse>>();
   const repoLabelsCache = new Map<string, { fetchedAtMs: number; value: PrLabel[] }>();
   const repoLabelsInFlight = new Map<string, Promise<PrLabel[]>>();
@@ -1755,6 +1762,172 @@ export function createGitHubClient(deps: GitHubClientDeps): GitHubClient {
 
       await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
       return { filesByKey, rateLimit: latestRateLimit };
+    },
+
+    async fetchRepoShipRadar(
+      owner: string,
+      repo: string,
+      options: { force?: boolean } = {},
+    ): Promise<RawRepoShipRadar> {
+      const safeOwner = validateRepoSegment(owner, 'owner');
+      const safeRepo = validateRepoSegment(repo, 'repo');
+      const cacheKey = `${safeOwner}/${safeRepo}`;
+      const SHIP_RADAR_TTL_MS = 5 * 60_000;
+      const nowMs = Date.now();
+      const cached = shipRadarCache.get(cacheKey);
+      if (!options.force && cached && nowMs - cached.fetchedAtMs < SHIP_RADAR_TTL_MS) {
+        return cached.data;
+      }
+
+      const SHIP_RADAR_QUERY = `
+        query RepoShipRadar($owner: String!, $repo: String!) {
+          repository(owner: $owner, name: $repo) {
+            defaultBranchRef {
+              name
+            }
+            latestRelease {
+              tagName
+              name
+              publishedAt
+              createdAt
+              url
+            }
+            refs(refPrefix: "refs/tags/", first: 1, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
+              nodes {
+                name
+                target {
+                  ... on Commit {
+                    committedDate
+                  }
+                  ... on Tag {
+                    tagger {
+                      date
+                    }
+                    target {
+                      ... on Commit {
+                        committedDate
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            pullRequests(states: MERGED, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) {
+              nodes {
+                number
+                title
+                url
+                mergedAt
+                baseRefName
+                author {
+                  login
+                }
+                labels(first: 10) {
+                  nodes {
+                    name
+                    color
+                  }
+                }
+              }
+            }
+          }
+        }
+      `;
+
+      interface ShipRadarQueryData {
+        repository?: {
+          defaultBranchRef?: { name?: string | null } | null;
+          latestRelease?: {
+            tagName?: string | null;
+            name?: string | null;
+            publishedAt?: string | null;
+            createdAt?: string | null;
+            url?: string | null;
+          } | null;
+          refs?: {
+            nodes?: Array<{
+              name?: string | null;
+              target?: {
+                committedDate?: string | null;
+                tagger?: { date?: string | null } | null;
+                target?: { committedDate?: string | null } | null;
+              } | null;
+            } | null> | null;
+          } | null;
+          pullRequests?: {
+            nodes?: Array<{
+              number: number;
+              title: string;
+              url: string;
+              mergedAt?: string | null;
+              baseRefName: string;
+              author?: { login?: string | null } | null;
+              labels?: {
+                nodes?: Array<{ name?: string | null; color?: string | null } | null> | null;
+              } | null;
+            } | null> | null;
+          } | null;
+        } | null;
+      }
+
+      const { data } = await executeGraphql<ShipRadarQueryData>(
+        SHIP_RADAR_QUERY,
+        { owner: safeOwner, repo: safeRepo },
+        { strictErrors: false },
+      );
+
+      const repoData = data.repository;
+      if (!repoData) {
+        throw new GitHubNotFoundError(`Repository ${cacheKey} not found or inaccessible`);
+      }
+
+      const defaultBranch = repoData.defaultBranchRef?.name?.trim() || 'main';
+      const rel = repoData.latestRelease;
+      const tagNode = repoData.refs?.nodes?.[0];
+      const tagDate =
+        tagNode?.target?.committedDate ??
+        tagNode?.target?.tagger?.date ??
+        tagNode?.target?.target?.committedDate ??
+        null;
+
+      const result: RawRepoShipRadar = {
+        repository: cacheKey,
+        defaultBranch,
+        latestRelease: rel?.tagName
+          ? {
+              tagName: rel.tagName,
+              name: rel.name ?? null,
+              publishedAt: rel.publishedAt ?? null,
+              createdAt: rel.createdAt ?? null,
+              url: rel.url ?? null,
+            }
+          : null,
+        latestTag: tagNode?.name
+          ? {
+              name: tagNode.name,
+              committedDate: tagDate,
+            }
+          : null,
+        mergedPulls: (repoData.pullRequests?.nodes ?? [])
+          .filter((n): n is NonNullable<typeof n> => n !== null)
+          .map((n) => ({
+            number: n.number,
+            title: n.title,
+            url: n.url,
+            mergedAt: n.mergedAt ?? null,
+            baseRefName: n.baseRefName,
+            author: n.author?.login ?? 'ghost',
+            labels: (n.labels?.nodes ?? [])
+              .filter((l): l is { name: string; color: string } => Boolean(l?.name))
+              .map((l) => ({
+                name: l.name,
+                color: /^[0-9a-f]{6}$/i.test(l.color ?? '') ? l.color.toLowerCase() : '64748b',
+              })),
+          })),
+      };
+
+      shipRadarCache.set(cacheKey, { fetchedAtMs: Date.now(), data: result });
+      return result;
     },
 
     invalidatePullDetailCache(owner: string, repo: string, number: number): void {

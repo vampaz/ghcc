@@ -93,6 +93,17 @@
     </button>
 
     <button
+      type="button"
+      class="mission-toggle-btn ship-radar-btn"
+      aria-label="Open Ship / Deploy Radar"
+      title="View merged PRs not yet shipped in a release or tag"
+      @click="$emit('open-ship-radar')"
+    >
+      <CarbonIcon name="launch" :size="13" />
+      <span>Ship Radar</span>
+    </button>
+
+    <button
       v-if="bucket"
       type="button"
       class="filter-chip bucket-chip"
@@ -170,6 +181,7 @@ const emit = defineEmits<{
   'apply-preset': [filters: SavedFilterPreset['filters']];
   'save-preset': [name: string];
   'delete-preset': [id: string];
+  'open-ship-radar': [];
   clear: [];
 }>();
 
