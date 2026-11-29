@@ -179,6 +179,18 @@ dialog::backdrop {
   initial-value: 0deg;
 }
 
+@property --fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 @property --progress-dash-animation {
   syntax: '*';
   inherits: false;

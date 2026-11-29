@@ -93,74 +93,87 @@
   <section
     v-else-if="inspector.status !== 'closed' && pr"
     ref="inlineRef"
+    role="dialog"
+    aria-modal="false"
     class="inspector-inline"
     aria-labelledby="inspector-inline-title"
   >
     <div class="inline-header">
-      <h2 id="inspector-inline-title" ref="inlineTitleRef" class="inline-title" tabindex="-1">
-        Pull Request Details
-      </h2>
-      <button type="button" class="drawer-btn" @click="$emit('close')">
-        <CarbonIcon name="close" :size="14" />
-        <span>Close</span>
-      </button>
+      <div class="drawer-title-group">
+        <span class="drawer-key mono-num">{{ pr.key }}</span>
+        <h2 id="inspector-inline-title" ref="inlineTitleRef" class="drawer-title" tabindex="-1">
+          {{ pr.title }}
+        </h2>
+      </div>
+      <div class="drawer-actions">
+        <a :href="pr.url" target="_blank" rel="noopener noreferrer" class="drawer-btn">
+          <span>GitHub</span>
+          <CarbonIcon name="launch" :size="14" />
+        </a>
+        <button type="button" class="drawer-btn" @click="$emit('close')">
+          <CarbonIcon name="close" :size="14" />
+          <span>Close</span>
+        </button>
+      </div>
     </div>
-    <PrInspectorBody
-      :pr="pr"
-      :inspector="inspector"
-      :now-ms="nowMs"
-      :viewer-login="viewerLogin"
-      :resolved-theme="resolvedTheme"
-      :sync-state="syncState"
-      :draft-state="draftState"
-      :auto-merge-state="autoMergeState"
-      :merge-state="mergeState"
-      :repo-labels-state="repoLabelsState"
-      :label-state="labelState"
-      :rerun-state="rerunState"
-      :check-summary-states="checkSummaryStates"
-      :triage-state="triageState"
-      :review-submit-state="reviewSubmitState"
-      :thread-action-states="threadActionStates"
-      :repo-reviewers-state="repoReviewersState"
-      :pr-reviewers-state="prReviewersState"
-      :reviewer-load-by-login="reviewerLoadByLogin"
-      :flaky-checks="flakyChecks"
-      :mission-siblings="missionSiblings"
-      @retry="$emit('retry', $event)"
-      @sync="$emit('sync', $event)"
-      @rerun-checks="(target, options) => $emit('rerun-checks', target, options)"
-      @load-check-summary="
-        (target, checkRunId, options) => $emit('load-check-summary', target, checkRunId, options)
-      "
-      @toggle-pin="$emit('toggle-pin', $event)"
-      @snooze="(target, condition) => $emit('snooze', target, condition)"
-      @unsnooze="$emit('unsnooze', $event)"
-      @submit-review="(target, event, body) => $emit('submit-review', target, event, body)"
-      @reply-thread="(target, threadId, body) => $emit('reply-thread', target, threadId, body)"
-      @resolve-thread="
-        (target, threadId, resolved) => $emit('resolve-thread', target, threadId, resolved)
-      "
-      @load-reviewers="$emit('load-reviewers', $event)"
-      @retry-load-reviewers="$emit('retry-load-reviewers', $event)"
-      @update-reviewers="(target, changes) => $emit('update-reviewers', target, changes)"
-      @toggle-draft="(target, nextDraft) => $emit('toggle-draft', target, nextDraft)"
-      @toggle-auto-merge="
-        (target, enabled, method) => $emit('toggle-auto-merge', target, enabled, method)
-      "
-      @request-merge="(target, method) => $emit('request-merge', target, method)"
-      @load-labels="$emit('load-labels', $event)"
-      @retry-load-labels="$emit('retry-load-labels', $event)"
-      @update-labels="(target, labels) => $emit('update-labels', target, labels)"
-      @open-mermaid="$emit('open-mermaid', $event)"
-      @select-pr="$emit('select-pr', $event)"
-      @select-pr-key="$emit('select-pr-key', $event)"
-    />
+    <div ref="inlineScrollRef" class="inline-scroll app-scroll">
+      <PrInspectorBody
+        :pr="pr"
+        :inspector="inspector"
+        :now-ms="nowMs"
+        :viewer-login="viewerLogin"
+        :resolved-theme="resolvedTheme"
+        :sync-state="syncState"
+        :draft-state="draftState"
+        :auto-merge-state="autoMergeState"
+        :merge-state="mergeState"
+        :repo-labels-state="repoLabelsState"
+        :label-state="labelState"
+        :rerun-state="rerunState"
+        :check-summary-states="checkSummaryStates"
+        :triage-state="triageState"
+        :review-submit-state="reviewSubmitState"
+        :thread-action-states="threadActionStates"
+        :repo-reviewers-state="repoReviewersState"
+        :pr-reviewers-state="prReviewersState"
+        :reviewer-load-by-login="reviewerLoadByLogin"
+        :flaky-checks="flakyChecks"
+        :mission-siblings="missionSiblings"
+        @retry="$emit('retry', $event)"
+        @sync="$emit('sync', $event)"
+        @rerun-checks="(target, options) => $emit('rerun-checks', target, options)"
+        @load-check-summary="
+          (target, checkRunId, options) => $emit('load-check-summary', target, checkRunId, options)
+        "
+        @toggle-pin="$emit('toggle-pin', $event)"
+        @snooze="(target, condition) => $emit('snooze', target, condition)"
+        @unsnooze="$emit('unsnooze', $event)"
+        @submit-review="(target, event, body) => $emit('submit-review', target, event, body)"
+        @reply-thread="(target, threadId, body) => $emit('reply-thread', target, threadId, body)"
+        @resolve-thread="
+          (target, threadId, resolved) => $emit('resolve-thread', target, threadId, resolved)
+        "
+        @load-reviewers="$emit('load-reviewers', $event)"
+        @retry-load-reviewers="$emit('retry-load-reviewers', $event)"
+        @update-reviewers="(target, changes) => $emit('update-reviewers', target, changes)"
+        @toggle-draft="(target, nextDraft) => $emit('toggle-draft', target, nextDraft)"
+        @toggle-auto-merge="
+          (target, enabled, method) => $emit('toggle-auto-merge', target, enabled, method)
+        "
+        @request-merge="(target, method) => $emit('request-merge', target, method)"
+        @load-labels="$emit('load-labels', $event)"
+        @retry-load-labels="$emit('retry-load-labels', $event)"
+        @update-labels="(target, labels) => $emit('update-labels', target, labels)"
+        @open-mermaid="$emit('open-mermaid', $event)"
+        @select-pr="$emit('select-pr', $event)"
+        @select-pr-key="$emit('select-pr-key', $event)"
+      />
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import CarbonIcon from '@/components/CarbonIcon.vue';
 import PrInspectorBody from '@/components/PrInspectorBody.vue';
 import {
@@ -289,6 +302,7 @@ const drawerRef = ref<HTMLElement | null>(null);
 const drawerTitleRef = ref<HTMLHeadingElement | null>(null);
 const inlineRef = ref<HTMLElement | null>(null);
 const inlineTitleRef = ref<HTMLHeadingElement | null>(null);
+const inlineScrollRef = ref<HTMLDivElement | null>(null);
 let returnFocusEl: HTMLElement | null = null;
 
 watch(
@@ -311,31 +325,44 @@ const inlineFocusKey = computed<string | null>(() => {
   return props.inspector.key;
 });
 
-function focusAndScrollInline(): void {
+function focusInlineSheet(): void {
   if (!inlineFocusKey.value || typeof window === 'undefined') {
     return;
   }
-  const prefersReducedMotion =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   inlineTitleRef.value?.focus({ preventScroll: true });
-  if (typeof inlineRef.value?.scrollIntoView === 'function') {
-    inlineRef.value.scrollIntoView({
-      behavior: prefersReducedMotion ? 'auto' : 'smooth',
-      block: 'nearest',
-    });
+  if (inlineScrollRef.value) {
+    inlineScrollRef.value.scrollTop = 0;
   }
 }
 
 onMounted(() => {
-  focusAndScrollInline();
+  focusInlineSheet();
+});
+
+onBeforeUnmount(() => {
+  if (props.mode !== 'inline' || typeof document === 'undefined') {
+    return;
+  }
+  const active = document.activeElement;
+  const shouldRestore =
+    !active || active === document.body || Boolean(inlineRef.value?.contains(active));
+  if (!shouldRestore) {
+    return;
+  }
+  const lastKey = lastOpenPr.value?.key;
+  const cardTrigger = lastKey
+    ? document.querySelector<HTMLButtonElement>(`[data-pr-key="${CSS.escape(lastKey)}"]`)
+    : null;
+  if (cardTrigger && cardTrigger.isConnected) {
+    cardTrigger.focus({ preventScroll: true });
+  }
 });
 
 watch(
   inlineFocusKey,
   (nextKey) => {
     if (nextKey) {
-      focusAndScrollInline();
+      focusInlineSheet();
     }
   },
   { flush: 'post' },
@@ -506,27 +533,39 @@ watch(
 }
 
 .inspector-inline {
-  padding: 0.875rem;
-  border-top: 1px solid var(--border-subtle);
-  background-color: var(--bg-surface-hover);
+  position: fixed;
+  inset: 0;
+  z-index: 45;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  inline-size: 100%;
+  block-size: 100dvh;
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 .inline-header {
+  flex: 0 0 auto;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.65rem;
+  padding: 0.75rem 0.875rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
 }
 
-.inline-title {
-  margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ink-secondary);
+.inline-header .drawer-title {
+  font-size: 0.96rem;
+}
+
+.inline-scroll {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding: 0.875rem 0.875rem max(1.5rem, env(safe-area-inset-bottom, 0px));
 }
 </style>

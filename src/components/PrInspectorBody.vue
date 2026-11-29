@@ -1154,7 +1154,55 @@ function tabId(tab: InspectorTab): string {
 
 function selectTab(tab: InspectorTab): void {
   activeTab.value = tab;
+  const btn = tablistRef.value?.querySelector<HTMLButtonElement>(`#${CSS.escape(tabId(tab))}`);
+  if (btn && typeof btn.scrollIntoView === 'function') {
+    btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
 }
+
+let tablistOverflowObserver: IntersectionObserver | null = null;
+
+function disconnectTablistObserver(): void {
+  tablistOverflowObserver?.disconnect();
+  tablistOverflowObserver = null;
+}
+
+watch(
+  tablistRef,
+  (el) => {
+    disconnectTablistObserver();
+    if (!el || typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    if (
+      typeof CSS !== 'undefined' &&
+      typeof CSS.supports === 'function' &&
+      CSS.supports('animation-timeline', 'scroll()')
+    ) {
+      return;
+    }
+    const first = el.firstElementChild;
+    const last = el.lastElementChild;
+    if (!first || !last) {
+      return;
+    }
+    tablistOverflowObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target === first) {
+            el.classList.toggle('more-start', entry.intersectionRatio < 1);
+          } else if (entry.target === last) {
+            el.classList.toggle('more-end', entry.intersectionRatio < 1);
+          }
+        }
+      },
+      { root: el, threshold: 1, rootMargin: '1px' },
+    );
+    tablistOverflowObserver.observe(first);
+    tablistOverflowObserver.observe(last);
+  },
+  { flush: 'post' },
+);
 
 const inspectorTabs = computed<
   Array<{ id: InspectorTab; label: string; badge: string | null; tone: 'err' | 'amber' | 'muted' }>
@@ -1555,6 +1603,7 @@ watch(
 );
 
 onUnmounted(() => {
+  disconnectTablistObserver();
   if (typeof window !== 'undefined' && copiedTimer !== null) {
     window.clearTimeout(copiedTimer);
     copiedTimer = null;
@@ -2665,6 +2714,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 
 .mission-sibling-btn {
   width: 100%;
+  min-inline-size: 0;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -2748,6 +2798,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 }
 
 .overlap-card {
+  min-inline-size: 0;
   border-radius: 0.4rem;
   border: 1px solid color-mix(in srgb, var(--accent-amber) 45%, var(--border-subtle));
   background-color: color-mix(in srgb, var(--accent-amber-bg) 35%, var(--bg-surface-muted));
@@ -2762,6 +2813,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   align-items: center;
   gap: 0.45rem;
   width: 100%;
+  min-inline-size: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -2910,6 +2962,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
+  min-inline-size: 0;
 }
 
 .inspector-tablist {
@@ -2921,6 +2974,58 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   scrollbar-width: none;
   border-bottom: 1px solid var(--border-subtle);
   scroll-snap-type: inline proximity;
+  --fade-size: 2rem;
+  --fade-dir: right;
+  --fade-start-pos: 0;
+  --fade-end-pos: 100%;
+  scroll-padding-inline: var(--fade-size);
+  mask:
+    linear-gradient(black, black) no-clip subtract,
+    linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 /
+      var(--fade-start) 100% no-repeat no-clip,
+    linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--fade-end)
+      100% no-repeat no-clip;
+  transition:
+    --fade-start 0.2s,
+    --fade-end 0.2s;
+}
+
+.inspector-tablist:dir(rtl) {
+  --fade-dir: left;
+  --fade-start-pos: 100%;
+  --fade-end-pos: 0;
+}
+
+.inspector-tablist.more-start {
+  --fade-start: var(--fade-size);
+}
+
+.inspector-tablist.more-end {
+  --fade-end: var(--fade-size);
+}
+
+@supports (animation-timeline: scroll()) {
+  .inspector-tablist {
+    animation:
+      reveal-tab-fade-start linear both,
+      hide-tab-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range:
+      0 var(--fade-size),
+      calc(100% - var(--fade-size)) 100%;
+  }
+}
+
+@keyframes reveal-tab-fade-start {
+  to {
+    --fade-start: var(--fade-size);
+  }
+}
+
+@keyframes hide-tab-fade-end {
+  from {
+    --fade-end: var(--fade-size);
+  }
 }
 
 .inspector-tablist::-webkit-scrollbar {
@@ -2984,11 +3089,13 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 
 .inspector-panels {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .inspector-tabpanel {
   grid-area: 1 / 1;
   align-self: start;
+  min-inline-size: 0;
   position: relative;
   z-index: 1;
 }
@@ -3002,5 +3109,10 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  min-inline-size: 0;
+}
+
+.detail-section {
+  min-inline-size: 0;
 }
 </style>
