@@ -24,7 +24,7 @@
             <CarbonIcon name="renew" :size="13" />
             <span>{{ radarState.status === 'loading' ? 'Loading...' : 'Refresh' }}</span>
           </button>
-          <button type="button" class="radar-btn" @click="$emit('close')">
+          <button type="button" class="radar-btn" autofocus @click="$emit('close')">
             <CarbonIcon name="close" :size="14" />
             <span>Close</span>
           </button>
@@ -102,7 +102,7 @@
               <li v-for="pr in repo.unshippedPulls" :key="pr.number" class="radar-pr-row">
                 <a :href="pr.url" target="_blank" rel="noopener noreferrer" class="radar-pr-link">
                   <span class="radar-pr-num mono-num">#{{ pr.number }}</span>
-                  <span class="radar-pr-title">{{ pr.title }}</span>
+                  <span class="radar-pr-title" :title="pr.title">{{ pr.title }}</span>
                   <span class="radar-pr-meta mono-num">
                     @{{ pr.author }} · {{ formatRelativeAge(pr.mergedAt, nowMs) }}
                   </span>
@@ -186,7 +186,7 @@ function onBackdropClick(event: MouseEvent): void {
 
 <style scoped>
 .ship-radar-dialog {
-  inline-size: min(46rem, calc(100vw - 1.5rem));
+  inline-size: min(54rem, calc(100vw - 1.5rem));
   max-inline-size: none;
   margin: auto;
   padding: 0;

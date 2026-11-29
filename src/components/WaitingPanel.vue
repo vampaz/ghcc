@@ -1,15 +1,18 @@
 <template>
-  <section class="rail-card" aria-labelledby="waiting-heading">
+  <section
+    class="rail-card"
+    :class="{ 'is-empty': pullRequests.length === 0 }"
+    aria-labelledby="waiting-heading"
+  >
     <div class="rail-head">
       <h2 id="waiting-heading" class="rail-title">Waiting on Others</h2>
+      <p v-if="pullRequests.length === 0" class="rail-empty">
+        No pull requests waiting on reviewers or CI.
+      </p>
       <span class="rail-count mono-num">{{ pullRequests.length }}</span>
     </div>
 
-    <p v-if="pullRequests.length === 0" class="rail-empty">
-      No pull requests waiting on reviewers or CI.
-    </p>
-
-    <ul v-else role="list" class="waiting-list">
+    <ul v-if="pullRequests.length > 0" role="list" class="waiting-list">
       <li v-for="pr in pullRequests" :key="pr.key" class="waiting-item">
         <div class="waiting-row" :class="{ selected: selectedKey === pr.key }">
           <button type="button" class="waiting-btn" @click="$emit('select', pr)">
@@ -210,6 +213,11 @@ function waitingReason(pr: PrView): string {
   gap: 0.625rem;
 }
 
+.rail-card.is-empty {
+  padding: 0.55rem 0.75rem;
+  background-color: var(--bg-surface-muted);
+}
+
 .rail-head {
   display: flex;
   align-items: center;
@@ -218,6 +226,7 @@ function waitingReason(pr: PrView): string {
 }
 
 .rail-title {
+  flex: 0 0 auto;
   margin: 0;
   font-size: 0.78rem;
   font-weight: 700;
@@ -227,15 +236,21 @@ function waitingReason(pr: PrView): string {
 }
 
 .rail-count {
+  flex: 0 0 auto;
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--ink-muted);
 }
 
 .rail-empty {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: 0.74rem;
   color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .waiting-list {

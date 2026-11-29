@@ -1,6 +1,9 @@
 <template>
   <aside
     v-if="mode === 'dialog'"
+    ref="drawerRef"
+    role="dialog"
+    aria-modal="false"
     class="inspector-dialog"
     :class="{ open: isOpen }"
     :inert="!isOpen"
@@ -9,7 +12,7 @@
     <div class="drawer-header">
       <div class="drawer-title-group">
         <span v-if="activePr" class="drawer-key mono-num">{{ activePr.key }}</span>
-        <h2 id="inspector-title" class="drawer-title">
+        <h2 id="inspector-title" ref="drawerTitleRef" tabindex="-1" class="drawer-title">
           {{ activePr?.title ?? 'Pull Request Inspector' }}
         </h2>
       </div>
@@ -282,8 +285,11 @@ defineEmits<{
 
 const lastOpenPr = ref<PrView | null>(props.pr);
 const lastOpenInspector = ref<InspectorState>(props.inspector);
+const drawerRef = ref<HTMLElement | null>(null);
+const drawerTitleRef = ref<HTMLHeadingElement | null>(null);
 const inlineRef = ref<HTMLElement | null>(null);
 const inlineTitleRef = ref<HTMLHeadingElement | null>(null);
+let returnFocusEl: HTMLElement | null = null;
 
 watch(
   () => [props.pr, props.inspector] as const,
@@ -339,6 +345,41 @@ const isOpen = computed<boolean>(() => props.inspector.status !== 'closed');
 const activePr = computed<PrView | null>(() => props.pr ?? lastOpenPr.value);
 const activeInspector = computed<InspectorState>(() =>
   props.inspector.status !== 'closed' ? props.inspector : lastOpenInspector.value,
+);
+
+watch(
+  () => [props.mode, isOpen.value] as const,
+  ([mode, openNow], prev) => {
+    if (mode !== 'dialog' || typeof document === 'undefined') {
+      return;
+    }
+    const wasOpen = prev ? prev[1] : false;
+    if (openNow && !wasOpen) {
+      const currentActive = document.activeElement;
+      returnFocusEl =
+        currentActive instanceof HTMLElement && !drawerRef.value?.contains(currentActive)
+          ? currentActive
+          : null;
+      drawerTitleRef.value?.focus({ preventScroll: true });
+    } else if (!openNow && wasOpen) {
+      const active = document.activeElement;
+      const shouldRestore =
+        !active || active === document.body || Boolean(drawerRef.value?.contains(active));
+      if (shouldRestore) {
+        const lastKey = lastOpenPr.value?.key;
+        const cardTrigger = lastKey
+          ? document.querySelector<HTMLButtonElement>(`[data-pr-key="${CSS.escape(lastKey)}"]`)
+          : null;
+        if (cardTrigger && cardTrigger.isConnected) {
+          cardTrigger.focus({ preventScroll: true });
+        } else if (returnFocusEl && returnFocusEl.isConnected) {
+          returnFocusEl.focus({ preventScroll: true });
+        }
+      }
+      returnFocusEl = null;
+    }
+  },
+  { flush: 'post' },
 );
 </script>
 

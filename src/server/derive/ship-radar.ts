@@ -109,11 +109,16 @@ export function deriveRepoShipRadar(
 
 export function sortShipRadarRepos(repos: readonly RepoShipRadar[]): RepoShipRadar[] {
   return [...repos].sort((a, b) => {
-    if (b.unshippedCount !== a.unshippedCount) {
-      return b.unshippedCount - a.unshippedCount;
-    }
     if (b.riskCount !== a.riskCount) {
       return b.riskCount - a.riskCount;
+    }
+    const aActiveRelease = a.mode === 'since-release' && a.unshippedCount > 0 ? 1 : 0;
+    const bActiveRelease = b.mode === 'since-release' && b.unshippedCount > 0 ? 1 : 0;
+    if (bActiveRelease !== aActiveRelease) {
+      return bActiveRelease - aActiveRelease;
+    }
+    if (b.unshippedCount !== a.unshippedCount) {
+      return b.unshippedCount - a.unshippedCount;
     }
     return a.repository.localeCompare(b.repository);
   });

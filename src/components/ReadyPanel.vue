@@ -1,15 +1,18 @@
 <template>
-  <section class="rail-card" aria-labelledby="ready-heading">
+  <section
+    class="rail-card"
+    :class="{ 'is-empty': pullRequests.length === 0 }"
+    aria-labelledby="ready-heading"
+  >
     <div class="rail-head">
       <h2 id="ready-heading" class="rail-title">Ready to Merge</h2>
+      <p v-if="pullRequests.length === 0" class="rail-empty">No pull requests ready to merge.</p>
       <span class="rail-count mono-num" :class="{ active: pullRequests.length > 0 }">{{
         pullRequests.length
       }}</span>
     </div>
 
-    <p v-if="pullRequests.length === 0" class="rail-empty">No pull requests ready to merge.</p>
-
-    <ul v-else role="list" class="ready-list">
+    <ul v-if="pullRequests.length > 0" role="list" class="ready-list">
       <li v-for="pr in pullRequests" :key="pr.key" class="ready-item">
         <div class="ready-row" :class="{ selected: selectedKey === pr.key }">
           <button type="button" class="ready-btn" @click="$emit('select', pr)">
@@ -110,6 +113,11 @@ function compactRepo(fullName: string): string {
   gap: 0.625rem;
 }
 
+.rail-card.is-empty {
+  padding: 0.55rem 0.75rem;
+  background-color: var(--bg-surface-muted);
+}
+
 .rail-head {
   display: flex;
   align-items: center;
@@ -118,6 +126,7 @@ function compactRepo(fullName: string): string {
 }
 
 .rail-title {
+  flex: 0 0 auto;
   margin: 0;
   font-size: 0.78rem;
   font-weight: 700;
@@ -127,6 +136,7 @@ function compactRepo(fullName: string): string {
 }
 
 .rail-count {
+  flex: 0 0 auto;
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--ink-muted);
@@ -137,9 +147,14 @@ function compactRepo(fullName: string): string {
 }
 
 .rail-empty {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: 0.74rem;
   color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ready-list {

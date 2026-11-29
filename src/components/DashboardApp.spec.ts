@@ -398,13 +398,18 @@ describe('DashboardApp', () => {
     await wrapper.find('.app-footer').trigger('click');
     expect(wrapper.find('.inspector-dialog').classes()).not.toContain('open');
 
-    // Re-open and verify Escape closes the desktop right sidebar
+    // Re-open and verify Escape closes the desktop right sidebar and restores focus to the PR card
     await triggers[0]!.trigger('click');
     await flushPromises();
-    expect(wrapper.find('.inspector-dialog').classes()).toContain('open');
+    const drawer = wrapper.find('.inspector-dialog');
+    expect(drawer.classes()).toContain('open');
+    expect(drawer.attributes('role')).toBe('dialog');
+    expect(drawer.attributes('aria-modal')).toBe('false');
+    expect(document.activeElement?.id).toBe('inspector-title');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await flushPromises();
-    expect(wrapper.find('.inspector-dialog').classes()).not.toContain('open');
+    expect(drawer.classes()).not.toContain('open');
+    expect(document.activeElement?.getAttribute('data-pr-key')).toBe('acme/core-api#101');
 
     wrapper.unmount();
   });

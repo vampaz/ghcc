@@ -94,4 +94,83 @@ describe('deriveRepoShipRadar', () => {
     expect(radar.unshippedPulls[0]!.number).toBe(20);
     expect(sortShipRadarRepos([radar])).toHaveLength(1);
   });
+
+  it('sorts repos with high-attention risk and active unshipped releases ahead of no-release 14d fallback repos', () => {
+    const docsFallback = deriveRepoShipRadar(
+      {
+        repository: 'acme/docs',
+        defaultBranch: 'master',
+        latestRelease: null,
+        latestTag: null,
+        mergedPulls: [
+          {
+            number: 1,
+            title: 'docs: update 1',
+            url: 'https://github.com/acme/docs/pull/1',
+            mergedAt: '2026-11-28T10:00:00Z',
+            baseRefName: 'master',
+            author: 'alice',
+            labels: [],
+          },
+          {
+            number: 2,
+            title: 'docs: update 2',
+            url: 'https://github.com/acme/docs/pull/2',
+            mergedAt: '2026-11-28T11:00:00Z',
+            baseRefName: 'master',
+            author: 'alice',
+            labels: [],
+          },
+        ],
+      },
+      Date.parse('2026-11-29T10:00:00Z'),
+    );
+
+    const apiReleaseUnshipped = deriveRepoShipRadar(
+      {
+        repository: 'acme/api',
+        defaultBranch: 'master',
+        latestRelease: {
+          tagName: 'v2.0.0',
+          name: 'v2.0.0',
+          publishedAt: '2026-11-27T10:00:00Z',
+          createdAt: '2026-11-27T10:00:00Z',
+          url: null,
+        },
+        latestTag: null,
+        mergedPulls: [
+          {
+            number: 99,
+            title: 'fix: hotfix patch',
+            url: 'https://github.com/acme/api/pull/99',
+            mergedAt: '2026-11-28T10:00:00Z',
+            baseRefName: 'master',
+            author: 'bob',
+            labels: [{ name: 'Hotfix', color: 'dc2626' }],
+          },
+        ],
+      },
+      Date.parse('2026-11-29T10:00:00Z'),
+    );
+
+    const webReleaseClean = deriveRepoShipRadar(
+      {
+        repository: 'acme/web',
+        defaultBranch: 'master',
+        latestRelease: {
+          tagName: 'v3.0.0',
+          name: 'v3.0.0',
+          publishedAt: '2026-11-29T09:00:00Z',
+          createdAt: '2026-11-29T09:00:00Z',
+          url: null,
+        },
+        latestTag: null,
+        mergedPulls: [],
+      },
+      Date.parse('2026-11-29T10:00:00Z'),
+    );
+
+    const sorted = sortShipRadarRepos([docsFallback, webReleaseClean, apiReleaseUnshipped]);
+    expect(sorted.map((r) => r.repository)).toEqual(['acme/api', 'acme/docs', 'acme/web']);
+  });
 });
