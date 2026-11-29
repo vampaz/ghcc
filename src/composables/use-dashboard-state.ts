@@ -73,10 +73,11 @@ export const IDLE_PR_AUTO_MERGE_STATE: PrAutoMergeState = { status: 'idle' };
 export type ShipRadarState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; data: ShipRadarResponse }
+  | { status: 'ready'; data: ShipRadarResponse; fetchedAtMs: number }
   | { status: 'error'; error: string };
 
 export const IDLE_SHIP_RADAR_STATE: ShipRadarState = { status: 'idle' };
+const SHIP_RADAR_CLIENT_TTL_MS = 2 * 60_000;
 
 export type PrMergeState =
   | { status: 'idle' }
@@ -1734,6 +1735,7 @@ export function useDashboardState(
 
       const data = (await response.json()) as MergePullResponse;
       detailCache.delete(pr.key);
+      shipRadarState.value = IDLE_SHIP_RADAR_STATE;
       setMergeState(
         pr.key,
         transitionPrMergeState(getMergeState(pr.key), {
@@ -2018,7 +2020,11 @@ export function useDashboardState(
     if (shipRadarState.value.status === 'loading') {
       return;
     }
-    if (!force && shipRadarState.value.status === 'ready') {
+    if (
+      !force &&
+      shipRadarState.value.status === 'ready' &&
+      Date.now() - shipRadarState.value.fetchedAtMs < SHIP_RADAR_CLIENT_TTL_MS
+    ) {
       return;
     }
     shipRadarState.value = { status: 'loading' };
@@ -2034,7 +2040,7 @@ export function useDashboardState(
         };
         return;
       }
-      shipRadarState.value = { status: 'ready', data };
+      shipRadarState.value = { status: 'ready', data, fetchedAtMs: Date.now() };
     } catch (error) {
       shipRadarState.value = {
         status: 'error',

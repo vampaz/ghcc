@@ -37,12 +37,12 @@
               <span v-if="isPinned" class="tag" data-tone="blue">pinned</span>
               <span v-if="isSnoozed" class="tag" data-tone="muted">{{ snoozeBadgeText }}</span>
               <span
-                v-if="recentChangeLabel"
+                v-if="recentChange"
                 class="tag"
-                data-tone="ok"
-                :title="`Changed in latest poll: ${recentChangeLabel}`"
+                :data-tone="recentChange.tone"
+                :title="`Changed in latest poll: ${recentChange.label}`"
               >
-                {{ recentChangeLabel }}
+                {{ recentChange.label }}
               </span>
               <span
                 v-if="sharedCiChecks.length > 0"
@@ -338,7 +338,7 @@ interface Props {
   rerunState?: PrRerunState;
   triageState?: PrTriageState;
   sharedCiChecks?: string[];
-  recentChangeLabel?: string;
+  recentChange?: { label: string; tone: 'ok' | 'amber' | 'red' | 'blue' | 'muted' } | null;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -352,7 +352,7 @@ const props = withDefaults(defineProps<Props>(), {
   rerunState: () => IDLE_PR_RERUN_STATE,
   triageState: () => IDLE_PR_TRIAGE_STATE,
   sharedCiChecks: () => [],
-  recentChangeLabel: '',
+  recentChange: null,
 });
 
 const emit = defineEmits<{

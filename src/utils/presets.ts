@@ -88,6 +88,7 @@ export function dashboardFiltersToPresetFilters(
     drafts: filters.drafts,
     snoozed: filters.snoozed,
     staleOnly: filters.staleOnly,
+    ...(filters.groupByMission ? { groupByMission: true } : {}),
   };
 }
 
@@ -110,5 +111,6 @@ export function presetFiltersToDashboardFilters(
     drafts: filters.drafts,
     snoozed: filters.snoozed,
     staleOnly: filters.staleOnly,
+    groupByMission: Boolean(filters.groupByMission),
   };
 }

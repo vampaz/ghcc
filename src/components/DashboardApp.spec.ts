@@ -2882,23 +2882,38 @@ describe('DashboardApp', () => {
     const snap1 = makeSnapshot({ fetchedAt: '2026-11-29T10:00:00Z' });
     const snap2 = makeSnapshot({
       fetchedAt: '2026-11-29T10:01:00Z',
-      pullRequests: snap1.pullRequests.map((pr) =>
-        pr.key === 'acme/core-api#101'
-          ? {
-              ...pr,
-              bucket: 'ready',
-              blockers: [],
-              ci: { state: 'passing', passing: 3, failing: [], pending: 0, hiddenCount: 0 },
-              review: {
-                decision: 'approved',
-                approvals: ['ana'],
-                changesRequested: [],
-                pending: [],
-              },
-              merge: { state: 'clean', source: 'fresh' },
-            }
-          : pr,
-      ),
+      pullRequests: snap1.pullRequests.map((pr) => {
+        if (pr.key === 'acme/core-api#101') {
+          return {
+            ...pr,
+            bucket: 'ready' as const,
+            blockers: [],
+            ci: { state: 'passing' as const, passing: 3, failing: [], pending: 0, hiddenCount: 0 },
+            review: {
+              decision: 'approved' as const,
+              approvals: ['ana'],
+              changesRequested: [],
+              pending: [],
+            },
+            merge: { state: 'clean' as const, source: 'fresh' as const },
+          };
+        }
+        if (pr.key === 'acme/web-app#202') {
+          return {
+            ...pr,
+            bucket: 'needs-me' as const,
+            blockers: ['ci-failing' as const],
+            ci: {
+              state: 'failing' as const,
+              passing: 2,
+              failing: [{ name: 'e2e', url: 'https://github.com/acme/web-app/actions/2' }],
+              pending: 0,
+              hiddenCount: 0,
+            },
+          };
+        }
+        return pr;
+      }),
     });
 
     let call = 0;
@@ -2937,6 +2952,13 @@ describe('DashboardApp', () => {
     expect(strip.exists()).toBe(true);
     expect(strip.text()).toContain('What just changed');
     expect(strip.text()).toContain('acme/core-api#101 is now ready to merge');
+    expect(strip.text()).toContain('CI failed on acme/web-app#202');
+
+    const changeBadges = wrapper.findAll('.action-queue .tag[title^="Changed in latest poll:"]');
+    const readyBadge = changeBadges.find((b) => b.text().trim() === 'now ready');
+    const ciRedBadge = changeBadges.find((b) => b.text().trim() === 'CI failed');
+    expect(readyBadge?.attributes('data-tone')).toBe('ok');
+    expect(ciRedBadge?.attributes('data-tone')).toBe('red');
 
     await strip.find('.changes-clear-btn').trigger('click');
     await flushPromises();

@@ -652,11 +652,14 @@ function compactChangeLabel(kind: SnapshotChangeKind): string {
   }
 }
 
-const recentChangeByKey = computed<Record<string, string>>(() => {
-  const map: Record<string, string> = {};
+const recentChangeByKey = computed<
+  Record<string, { label: string; tone: 'ok' | 'amber' | 'red' | 'blue' | 'muted' }>
+>(() => {
+  const map: Record<string, { label: string; tone: 'ok' | 'amber' | 'red' | 'blue' | 'muted' }> =
+    {};
   for (const evt of recentChanges.value) {
     if (!map[evt.prKey] && evt.kind !== 'closed') {
-      map[evt.prKey] = compactChangeLabel(evt.kind);
+      map[evt.prKey] = { label: compactChangeLabel(evt.kind), tone: evt.tone };
     }
   }
   return map;
@@ -711,6 +714,7 @@ function onSavePreset(name: string): void {
     drafts: drafts.value,
     snoozed: snoozed.value,
     staleOnly: staleOnly.value,
+    groupByMission: groupByMission.value,
   });
   void saveFilterPreset(name, filters);
 }
@@ -1451,6 +1455,8 @@ function onGlobalClick(event: MouseEvent): void {
   if (
     !isDesktop.value ||
     inspector.value.status === 'closed' ||
+    paletteOpen.value ||
+    shipRadarOpen.value ||
     mergeConfirm.value.status === 'open' ||
     mermaidFullscreen.value.status === 'open' ||
     startedInProtected
@@ -1478,6 +1484,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     (event.metaKey || event.ctrlKey) &&
     !event.altKey &&
     event.key.toLowerCase() === 'k' &&
+    !shipRadarOpen.value &&
     mergeConfirm.value.status !== 'open' &&
     mermaidFullscreen.value.status !== 'open'
   ) {

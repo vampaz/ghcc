@@ -2226,6 +2226,7 @@ describe('API routes (mocked fetch)', () => {
               drafts: false,
               snoozed: false,
               staleOnly: true,
+              groupByMission: true,
             },
           }),
         }),
@@ -2233,11 +2234,13 @@ describe('API routes (mocked fetch)', () => {
     );
     expect(created.status).toBe(201);
     const createdBody = (await created.json()) as {
-      preset: { id: string; name: string };
-      presets: Array<{ id: string }>;
+      preset: { id: string; name: string; filters: { groupByMission?: boolean } };
+      presets: Array<{ id: string; filters: { groupByMission?: boolean } }>;
     };
     expect(createdBody.preset.name).toBe('Core Stale');
+    expect(createdBody.preset.filters.groupByMission).toBe(true);
     expect(createdBody.presets).toHaveLength(1);
+    expect(createdBody.presets[0]!.filters.groupByMission).toBe(true);
 
     const deleted = await deletePreset(
       makeApiContext(

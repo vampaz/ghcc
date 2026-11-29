@@ -164,9 +164,10 @@ function labelForKind(kind: SnapshotChangeKind): string {
 
 .change-btn {
   width: 100%;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   padding: 0.28rem 0.45rem;
   border-radius: 0.35rem;
   border: 0;
@@ -175,6 +176,7 @@ function labelForKind(kind: SnapshotChangeKind): string {
   font-size: 0.78rem;
   text-align: left;
   cursor: pointer;
+  overflow: hidden;
 }
 
 .change-btn:hover:not(:disabled) {
@@ -223,16 +225,26 @@ function labelForKind(kind: SnapshotChangeKind): string {
 }
 
 .change-summary {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .change-title {
-  flex: 1 1 auto;
+  flex: 1 1 8rem;
   min-width: 0;
   color: var(--ink-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 639px) {
+  .change-title {
+    display: none;
+  }
 }
 </style>
