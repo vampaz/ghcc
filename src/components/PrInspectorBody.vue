@@ -182,8 +182,7 @@
       <div
         ref="tablistRef"
         class="inspector-tablist"
-        focusgroup="tablist nomemory"
-        :role="supportsFocusgroup ? undefined : 'tablist'"
+        role="tablist"
         aria-label="Pull request sections"
         @keydown="onTablistKeydown"
       >
@@ -193,10 +192,9 @@
           :id="tabId(tab.id)"
           type="button"
           class="inspector-tab"
-          :role="supportsFocusgroup ? undefined : 'tab'"
+          role="tab"
           :aria-selected="activeTab === tab.id ? 'true' : 'false'"
-          :tabindex="supportsFocusgroup ? undefined : activeTab === tab.id ? 0 : -1"
-          :focusgroupstart="activeTab === tab.id ? '' : undefined"
+          :tabindex="activeTab === tab.id ? 0 : -1"
           @click="selectTab(tab.id)"
         >
           <span>{{ tab.label }}</span>
@@ -1128,8 +1126,6 @@ const showSyncAction = computed<boolean>(
 
 const tabInstanceId = useId();
 const tablistRef = ref<HTMLDivElement | null>(null);
-const supportsFocusgroup =
-  typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype;
 
 type InspectorTab = 'overview' | 'checks' | 'review' | 'timeline';
 
@@ -1210,7 +1206,7 @@ const inspectorTabs = computed<
 });
 
 function onTablistKeydown(event: KeyboardEvent): void {
-  if (supportsFocusgroup || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
     return;
   }
   const order: InspectorTab[] = ['overview', 'checks', 'review', 'timeline'];
@@ -2992,6 +2988,14 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 
 .inspector-tabpanel {
   grid-area: 1 / 1;
+  align-self: start;
+  position: relative;
+  z-index: 1;
+}
+
+.inspector-tabpanel[hidden] {
+  pointer-events: none;
+  z-index: 0;
 }
 
 .inspector-tabpanel-inner {

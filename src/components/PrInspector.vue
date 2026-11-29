@@ -391,7 +391,7 @@ watch(
   z-index: 40;
   display: flex;
   flex-direction: column;
-  inline-size: min(42rem, 48vw);
+  inline-size: min(40rem, 45vw);
   max-inline-size: 100%;
   block-size: 100dvh;
   border-left: 1px solid var(--border-strong);

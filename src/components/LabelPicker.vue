@@ -6,7 +6,7 @@
       type="button"
       class="label-picker-trigger"
       :class="{ compact, 'menu-item': menuItem, active: menuOpen, saving: isSaving }"
-      :role="menuItem && !supportsFocusgroup ? 'menuitem' : undefined"
+      :role="menuItem ? 'menuitem' : undefined"
       aria-haspopup="menu"
       :aria-expanded="menuOpen ? 'true' : 'false'"
       :aria-controls="popoverId"
@@ -187,8 +187,6 @@ const menuOpen = ref<boolean>(false);
 const fallbackOpen = ref<boolean>(false);
 const filterQuery = ref<string>('');
 let suppressNextOpen = false;
-const supportsFocusgroup =
-  typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype;
 
 const isSaving = computed<boolean>(() => props.labelState.status === 'saving');
 

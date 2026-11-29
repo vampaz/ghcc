@@ -265,8 +265,7 @@
           >
             <div
               ref="moreMenuRef"
-              :role="supportsFocusgroup ? undefined : 'menu'"
-              focusgroup="menu nomemory"
+              role="menu"
               :aria-labelledby="moreTriggerId"
               class="card-more-menu"
             >
@@ -274,7 +273,7 @@
                 type="button"
                 class="card-more-item"
                 :class="{ active: isPinned }"
-                :role="supportsFocusgroup ? undefined : 'menuitem'"
+                role="menuitem"
                 :aria-disabled="triageState.status === 'saving' ? 'true' : undefined"
                 :aria-label="`${isPinned ? 'Unpin' : 'Pin'} — ${pr.key}`"
                 @click="onOverflowPin"
@@ -309,7 +308,7 @@
               <button
                 type="button"
                 class="card-more-item"
-                :role="supportsFocusgroup ? undefined : 'menuitem'"
+                role="menuitem"
                 :aria-disabled="draftState.status === 'updating' ? 'true' : undefined"
                 :aria-label="`${pr.isDraft ? 'Ready' : 'Draft'} — ${pr.key}`"
                 @click="onOverflowDraft"
@@ -322,7 +321,7 @@
                 v-if="!pr.isDraft && !showInlineMerge"
                 type="button"
                 class="card-more-item"
-                :role="supportsFocusgroup ? undefined : 'menuitem'"
+                role="menuitem"
                 :aria-disabled="
                   pr.merge.state === 'conflicting' || mergeState.status === 'merging'
                     ? 'true'
@@ -525,9 +524,6 @@ const moreOpen = ref<boolean>(false);
 const moreFallbackOpen = ref<boolean>(false);
 let moreWasOpenOnPointerDown = false;
 let enterMoreOnOpen = false;
-
-const supportsFocusgroup =
-  typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype;
 
 const showInlineMerge = computed<boolean>(
   () => !props.pr.isDraft && (isPrReadyToMerge(props.pr) || props.mergeState.status !== 'idle'),
@@ -737,7 +733,7 @@ function onMoreMenuKeydown(event: KeyboardEvent): void {
     closeMoreMenu(false);
     return;
   }
-  if (supportsFocusgroup || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
     return;
   }
   const items = getMoreMenuItems();
@@ -987,6 +983,17 @@ const diffWidths = computed(() => {
 .pr-card.selected {
   border-color: var(--accent-blue);
   box-shadow: 0 0 0 1px var(--accent-blue);
+}
+
+@supports selector(:has(*)) {
+  .pr-card:has(.pr-card-trigger:focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .pr-card-trigger:focus-visible {
+    outline: none;
+  }
 }
 
 .pr-card.checked {

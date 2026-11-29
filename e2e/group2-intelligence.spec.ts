@@ -315,7 +315,9 @@ test('surfaces blast-radius file overlaps on cards, inspector, and merge confirm
   await inspector.locator('.overlap-head-btn').first().click();
   await expect(inspector).toContainText('acme/web-app#202');
 
-  // Merge confirmation dialog warns about shared files before merging (via card overflow menu for failing PR)
+  // Close inspector, then open merge confirmation dialog via card overflow menu
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.inspector-dialog.open')).toHaveCount(0);
   await firstCard.getByRole('button', { name: /More actions — acme\/core-api#101/i }).click();
   await firstCard.getByRole('menuitem', { name: /Squash — acme\/core-api#101/i }).click();
   const mergeDialog = page.locator('.merge-confirm-dialog');

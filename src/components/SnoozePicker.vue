@@ -12,7 +12,7 @@
         snoozed: isSnoozed,
         saving: isSaving,
       }"
-      :role="menuItem && !supportsFocusgroup ? 'menuitem' : undefined"
+      :role="menuItem ? 'menuitem' : undefined"
       aria-haspopup="menu"
       :aria-expanded="menuOpen ? 'true' : 'false'"
       :aria-controls="popoverId"
@@ -123,8 +123,6 @@ const popoverRef = ref<HTMLElement | null>(null);
 const menuOpen = ref<boolean>(false);
 const fallbackOpen = ref<boolean>(false);
 let wasOpenOnPointerDown = false;
-const supportsFocusgroup =
-  typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype;
 
 const isSnoozed = computed<boolean>(() => isPrSnoozed(props.pr));
 const isSaving = computed<boolean>(() => props.triageState.status === 'saving');
