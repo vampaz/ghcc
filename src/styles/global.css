@@ -15,15 +15,13 @@
   --bg-surface: light-dark(#ffffff, #121923);
   --bg-surface-muted: light-dark(#eef2f6, #182230);
   --bg-surface-hover: light-dark(#f8fafc, #1c2838);
-  --bg-stale-warm: light-dark(#fffbeb, #241b0b);
-  --bg-stale-hot: light-dark(#fef3c7, #2d200a);
 
   --ink-primary: light-dark(#0f172a, #e6edf3);
-  --ink-secondary: light-dark(#475569, #9ba8b8);
-  --ink-muted: light-dark(#64748b, #7b8898);
+  --ink-secondary: light-dark(#3b4a5e, #a3b1c2);
+  --ink-muted: light-dark(#4e5d73, #8f9eb0);
 
-  --border-subtle: light-dark(#dce3ec, #233041);
-  --border-strong: light-dark(#cbd5e1, #324359);
+  --border-subtle: light-dark(#cfd8e3, #233041);
+  --border-strong: light-dark(#9aa8ba, #364962);
   --scrollbar-thumb: light-dark(#64748b, #64748b);
   --scrollbar-track: light-dark(#e2e8f0, #121923);
 

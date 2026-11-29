@@ -155,14 +155,14 @@ test('updates repository counts with the Include drafts filter', async ({ page }
   await page.locator('.repo-picker-trigger').click();
   const docsRow = page.locator('.repo-row', { hasText: 'docs' });
   await expect(docsRow.locator('.repo-count')).toContainText('0');
-  await expect(docsRow.locator('.repo-count')).toContainText('+1d');
+  await expect(docsRow.locator('.repo-count')).toContainText('+1 draft');
 
   await page.locator('#include-drafts').check();
   await expect(page.locator('.action-queue .pr-card')).toHaveCount(5);
 
   await page.locator('.repo-picker-trigger').click();
   await expect(docsRow.locator('.repo-count')).toContainText('1');
-  await expect(docsRow.locator('.repo-count')).not.toContainText('+1d');
+  await expect(docsRow.locator('.repo-count')).not.toContainText('+1 draft');
   await expect(page.locator('#toggle-all-repos')).toBeChecked();
 });
 

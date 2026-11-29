@@ -953,6 +953,7 @@ const diffWidths = computed(() => {
   container-type: inline-size;
   border-radius: 0.5rem;
   border: 1px solid var(--border-subtle);
+  border-left-width: 3px;
   background-color: var(--bg-surface);
   transition:
     border-color 120ms ease,
@@ -975,24 +976,12 @@ const diffWidths = computed(() => {
   border-left-color: var(--border-strong);
 }
 
-.pr-card.stale-warm {
-  background-color: var(--bg-stale-warm);
-}
-
-.pr-card.stale-hot {
-  background-color: var(--bg-stale-hot);
-}
-
 .pr-card:hover {
   background-color: var(--bg-surface-hover);
 }
 
-.pr-card.stale-warm:hover {
-  background-color: color-mix(in srgb, var(--bg-stale-warm) 92%, var(--ink-primary) 8%);
-}
-
-.pr-card.stale-hot:hover {
-  background-color: color-mix(in srgb, var(--bg-stale-hot) 92%, var(--ink-primary) 8%);
+.pr-card.stale-hot[data-accent='muted'] {
+  border-left-color: color-mix(in srgb, var(--accent-amber) 55%, var(--border-strong));
 }
 
 .pr-card.selected {

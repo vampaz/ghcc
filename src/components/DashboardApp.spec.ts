@@ -743,11 +743,11 @@ describe('DashboardApp', () => {
     expect(wrapper.find('.action-queue').text()).toContain('acme/core-api#101');
     expect(wrapper.find('.action-queue').text()).not.toContain('acme/core-api#199');
 
-    // Repository dropdown shows active count (1) + draft note (+1d) for acme/core-api when drafts excluded
+    // Repository dropdown shows active count (1) + explicit draft note (+1 draft) for acme/core-api when drafts excluded
     await wrapper.find('.repo-picker-trigger').trigger('click');
     const coreRepoRow = wrapper.findAll('.repo-row').find((row) => row.text().includes('core-api'));
     expect(coreRepoRow?.text()).toContain('1');
-    expect(coreRepoRow?.text()).toContain('+1d');
+    expect(coreRepoRow?.text()).toContain('+1 draft');
 
     // Checking Include drafts includes draftFailing in CI Health, ci-failing queue, and repo counts
     await wrapper.find('#include-drafts').setValue(true);
@@ -755,7 +755,7 @@ describe('DashboardApp', () => {
     expect(wrapper.findAll('.action-queue .pr-card')).toHaveLength(2);
     expect(wrapper.find('.action-queue').text()).toContain('acme/core-api#199');
     expect(coreRepoRow?.text()).toContain('2');
-    expect(coreRepoRow?.text()).not.toContain('+1d');
+    expect(coreRepoRow?.text()).not.toContain('+1 draft');
 
     wrapper.unmount();
   });

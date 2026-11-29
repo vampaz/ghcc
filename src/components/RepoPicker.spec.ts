@@ -145,7 +145,7 @@ describe('RepoPicker', () => {
     expect(rows[1]!.find('.repo-health').attributes('data-health')).toBe('ok');
     expect(rows[2]!.classes()).toContain('drafts-only');
     expect(rows[2]!.text()).toContain('0');
-    expect(rows[2]!.text()).toContain('+1d');
+    expect(rows[2]!.text()).toContain('+1 draft');
     expect(rows[2]!.find('.repo-health').attributes('data-health')).toBe('muted');
     expect(wrapper.find('.repo-all').text()).toContain('3/3');
     expect(wrapper.find<HTMLInputElement>('#toggle-all-repos').element.checked).toBe(true);
@@ -189,12 +189,12 @@ describe('RepoPicker', () => {
 
     const docsRow = () => wrapper.findAll('.repo-row').find((row) => row.text().includes('docs'))!;
     expect(docsRow().text()).toContain('0');
-    expect(docsRow().text()).toContain('+1d');
+    expect(docsRow().text()).toContain('+1 draft');
 
     await wrapper.setProps({ includeDrafts: true });
 
     expect(docsRow().text()).toContain('1');
-    expect(docsRow().text()).not.toContain('+1d');
+    expect(docsRow().text()).not.toContain('+1 draft');
 
     wrapper.unmount();
   });

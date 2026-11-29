@@ -60,6 +60,11 @@
           <span class="repo-count mono-num">{{ selectedCount }}/{{ entries.length }}</span>
         </label>
 
+        <div class="repo-list-legend" aria-hidden="true">
+          <span>Repository</span>
+          <span>Open · CI</span>
+        </div>
+
         <div role="group" aria-label="Repositories" class="repo-list">
           <label
             v-for="entry in entries"
@@ -83,7 +88,7 @@
             <span class="repo-count mono-num">
               {{ entry.displayCount }}
               <span v-if="!includeDrafts && entry.draftCount > 0" class="repo-draft-note">
-                +{{ entry.draftCount }}d
+                +{{ entry.draftCount }} {{ entry.draftCount === 1 ? 'draft' : 'drafts' }}
               </span>
             </span>
             <span
@@ -585,12 +590,24 @@ onUnmounted(() => {
   flex: 1 1 auto;
 }
 
+.repo-list-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.2rem 0.5rem 0.15rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
 .repo-list {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-  padding-block-start: 0.2rem;
-  border-block-start: 1px solid var(--border-subtle);
+  padding-block-start: 0.15rem;
 }
 
 .repo-row {
