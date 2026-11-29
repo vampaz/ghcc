@@ -1438,7 +1438,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 const PROTECTED_INSPECTOR_SELECTOR =
-  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .reviewer-load-panel, .ship-radar-dialog, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn';
+  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .reviewer-load-panel, .ship-radar-dialog, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .card-actions-popover, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn';
 let lastPointerDownProtected = false;
 
 function isProtectedInspectorTarget(target: EventTarget | null): boolean {

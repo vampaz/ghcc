@@ -1024,22 +1024,25 @@ describe('DashboardApp', () => {
 
     // Include drafts so both ready and draft PRs are visible in Action Queue
     await wrapper.find('#include-drafts').setValue(true);
-    expect(wrapper.findAll('.action-queue .draft-toggle')).toHaveLength(4);
+    // Secondary Draft controls live inside the card overflow menu; drafts show a direct Mark ready CTA
+    expect(wrapper.findAll('.action-queue .card-more-btn')).toHaveLength(4);
+    expect(wrapper.findAll('.action-queue .mark-ready-btn')).toHaveLength(1);
     expect(wrapper.findAll('.waiting-item .draft-toggle')).toHaveLength(1);
 
-    // Clicking Ready on an already-ready PR (#101) is a no-op
-    const readyBtn101 = wrapper.find('button[aria-label="Ready — acme/core-api#101"]');
+    // Open inspector for #101 -> inspector shows Ready/Draft toggle and suppresses no-op clicks
+    await wrapper.find('[data-pr-key="acme/core-api#101"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.inspector-dialog .draft-toggle').exists()).toBe(true);
+    const readyBtn101 = wrapper.find(
+      '.inspector-dialog button[aria-label="Ready — acme/core-api#101"]',
+    );
     expect(readyBtn101.attributes('aria-pressed')).toBe('true');
     await readyBtn101.trigger('click');
     await flushPromises();
     expect(draftCalls).toHaveLength(0);
 
-    // Open inspector for #101 -> inspector also shows Ready/Draft toggle
-    await wrapper.find('[data-pr-key="acme/core-api#101"]').trigger('click');
-    await flushPromises();
-    expect(wrapper.find('.inspector-dialog .draft-toggle').exists()).toBe(true);
-
-    // Click Draft on #101 card -> posts { draft: true } and updates state
+    // Open More actions on #101 and click Convert to draft -> posts { draft: true }
+    await wrapper.find('button[aria-label="More actions — acme/core-api#101"]').trigger('click');
     const draftBtn101 = wrapper.find(
       '.action-queue button[aria-label="Draft — acme/core-api#101"]',
     );
@@ -1050,25 +1053,20 @@ describe('DashboardApp', () => {
       body: JSON.stringify({ draft: true }),
     });
     expect(
-      wrapper
-        .find('.action-queue button[aria-label="Draft — acme/core-api#101"]')
-        .attributes('aria-pressed'),
-    ).toBe('true');
+      wrapper.find('.action-queue button[aria-label="Ready — acme/core-api#101"]').exists(),
+    ).toBe(true);
 
-    // Click Ready on draft PR #404 -> posts { draft: false } and marks it ready
+    // Click Mark ready on draft PR #404 -> posts { draft: false } and marks it ready
     const readyBtn404 = wrapper.find('.action-queue button[aria-label="Ready — acme/docs#404"]');
-    expect(readyBtn404.attributes('aria-pressed')).toBe('false');
     await readyBtn404.trigger('click');
     await flushPromises();
     expect(draftCalls[1]).toEqual({
       url: '/api/pull/acme/docs/404/draft',
       body: JSON.stringify({ draft: false }),
     });
-    expect(
-      wrapper
-        .find('.action-queue button[aria-label="Ready — acme/docs#404"]')
-        .attributes('aria-pressed'),
-    ).toBe('true');
+    expect(wrapper.find('.action-queue button[aria-label="Draft — acme/docs#404"]').exists()).toBe(
+      true,
+    );
 
     // Error on WaitingPanel PR #303 surfaces inline alert without changing state
     const waitingDraftBtn = wrapper.find(
@@ -1175,12 +1173,18 @@ describe('DashboardApp', () => {
     const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
     await flushPromises();
 
-    // Non-draft PRs (including failing CI #101) show Squash split button; drafts do not
+    // Only ready-to-merge PR (#202) renders an inline Squash split button; failing/waiting PRs expose bypass merge inside More actions, and drafts never show merge
     await wrapper.find('#include-drafts').setValue(true);
-    expect(wrapper.findAll('.action-queue .merge-split')).toHaveLength(3);
+    expect(wrapper.findAll('.action-queue .merge-split')).toHaveLength(1);
     expect(wrapper.find('button[aria-label="Squash — acme/docs#404"]').exists()).toBe(false);
 
-    // Click Squash on failing-CI PR #101 -> opens confirmation dialog with bypass notice
+    // Explicit CI summary replaces cryptic +N count on PR cards
+    expect(wrapper.find('.action-queue').text()).toContain('1 fail / 3');
+    expect(wrapper.find('.action-queue').text()).toContain('3/3 pass');
+    expect(wrapper.find('.action-queue').text()).toContain('No CI');
+
+    // Open More actions on failing-CI PR #101 -> click bypass Squash to open confirmation dialog with bypass notice
+    await wrapper.find('button[aria-label="More actions — acme/core-api#101"]').trigger('click');
     await wrapper.find('button[aria-label="Squash — acme/core-api#101"]').trigger('click');
     await flushPromises();
     const dialog = wrapper.find('.merge-confirm-dialog');
@@ -2885,7 +2889,8 @@ describe('DashboardApp', () => {
     expect(inspector.text()).toContain('src/auth.ts');
     expect(inspector.text()).toContain('#202');
 
-    await firstCard.find('.merge-main-btn').trigger('click');
+    await firstCard.find('button[aria-label="More actions — acme/core-api#101"]').trigger('click');
+    await firstCard.find('button[aria-label="Squash — acme/core-api#101"]').trigger('click');
     await flushPromises();
     const mergeDialog = wrapper.find('.merge-confirm-dialog');
     expect(mergeDialog.text()).toContain('Blast radius');

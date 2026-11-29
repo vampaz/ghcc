@@ -86,15 +86,17 @@ test('pins PRs to the top, snoozes Needs You PRs into Inbox Zero, and unsnoozes 
 
   await page.goto('/');
 
-  // Pin #202 -> moves to first slot in Action Queue
-  await page.getByRole('button', { name: 'Pin — acme/web-app#202' }).click();
+  // Pin #202 via card overflow menu -> moves to first slot in Action Queue
+  await page.getByRole('button', { name: 'More actions — acme/web-app#202' }).click();
+  await page.getByRole('menuitem', { name: 'Pin — acme/web-app#202' }).click();
   await expect(page.locator('.action-queue .pr-card-trigger').first()).toHaveAttribute(
     'data-pr-key',
     'acme/web-app#202',
   );
 
   // Snooze #101 (the only Needs You PR) -> drops NEEDS YOU to 0 with +1 snoozed
-  await page.getByRole('button', { name: 'Snooze — acme/core-api#101' }).click();
+  await page.getByRole('button', { name: 'More actions — acme/core-api#101' }).click();
+  await page.getByRole('menuitem', { name: 'Snooze — acme/core-api#101' }).click();
   await page.getByRole('menuitem', { name: /Until next push/i }).click();
 
   const needsYouTile = page.getByRole('button', { name: /Needs You/i });
@@ -111,7 +113,8 @@ test('pins PRs to the top, snoozes Needs You PRs into Inbox Zero, and unsnoozes 
   await expect(snoozedCard).toContainText('snoozed · next push');
 
   // Unsnooze #101 -> NEEDS YOU returns to 1
-  await page.getByRole('button', { name: 'Manage snooze — acme/core-api#101' }).click();
+  await page.getByRole('button', { name: 'More actions — acme/core-api#101' }).click();
+  await page.getByRole('menuitem', { name: 'Manage snooze — acme/core-api#101' }).click();
   await page.getByRole('menuitem', { name: /Unsnooze now/i }).click();
   await expect(needsYouTile.locator('.kpi-value')).toHaveText('1');
 });

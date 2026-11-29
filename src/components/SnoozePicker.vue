@@ -5,7 +5,14 @@
       ref="triggerRef"
       type="button"
       class="snooze-trigger"
-      :class="{ compact, active: menuOpen, snoozed: isSnoozed, saving: isSaving }"
+      :class="{
+        compact,
+        'menu-item': menuItem,
+        active: menuOpen,
+        snoozed: isSnoozed,
+        saving: isSaving,
+      }"
+      :role="menuItem && !supportsFocusgroup ? 'menuitem' : undefined"
       aria-haspopup="menu"
       :aria-expanded="menuOpen ? 'true' : 'false'"
       :aria-controls="popoverId"
@@ -17,7 +24,8 @@
     >
       <progress v-if="isSaving" class="loading-spinner" aria-label="Updating snooze"></progress>
       <CarbonIcon v-else name="time" :size="13" />
-      <span v-if="!compact">{{ isSnoozed ? 'Snoozed' : 'Snooze' }}</span>
+      <span v-if="!compact || menuItem">{{ isSnoozed ? 'Manage snooze…' : 'Snooze…' }}</span>
+      <span v-if="menuItem" class="menu-hint" aria-hidden="true">z</span>
     </button>
 
     <div
@@ -89,12 +97,16 @@ interface Props {
   nowMs?: number;
   triageState?: PrTriageState;
   compact?: boolean;
+  menuItem?: boolean;
+  fallbackAnchor?: HTMLElement | null;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   nowMs: () => Date.now(),
   triageState: () => IDLE_PR_TRIAGE_STATE,
   compact: false,
+  menuItem: false,
+  fallbackAnchor: null,
 });
 
 const emit = defineEmits<{
@@ -111,6 +123,8 @@ const popoverRef = ref<HTMLElement | null>(null);
 const menuOpen = ref<boolean>(false);
 const fallbackOpen = ref<boolean>(false);
 let wasOpenOnPointerDown = false;
+const supportsFocusgroup =
+  typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype;
 
 const isSnoozed = computed<boolean>(() => isPrSnoozed(props.pr));
 const isSaving = computed<boolean>(() => props.triageState.status === 'saving');
@@ -130,13 +144,30 @@ function supportsNativePopover(el: HTMLElement | null): el is HTMLElement & {
   );
 }
 
+function getAnchorRect(): DOMRect | null {
+  const trigger = triggerRef.value;
+  if (trigger) {
+    const rect = trigger.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) {
+      return rect;
+    }
+  }
+  const fallback = props.fallbackAnchor;
+  if (fallback) {
+    const rect = fallback.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) {
+      return rect;
+    }
+  }
+  return trigger?.getBoundingClientRect() ?? null;
+}
+
 function positionPopover(): void {
   const popover = popoverRef.value;
-  const trigger = triggerRef.value;
-  if (!popover || !trigger || typeof window === 'undefined') {
+  const rect = getAnchorRect();
+  if (!popover || !rect || typeof window === 'undefined') {
     return;
   }
-  const rect = trigger.getBoundingClientRect();
   const width = popover.offsetWidth || 260;
   const height = popover.offsetHeight || 280;
   const margin = 8;
@@ -209,9 +240,14 @@ function closeMenu(restoreFocus = false): void {
 function openMenu(): void {
   const popover = popoverRef.value;
   const trigger = triggerRef.value;
+  const triggerRect = trigger?.getBoundingClientRect();
+  const anchor =
+    trigger && triggerRect && (triggerRect.width > 0 || triggerRect.height > 0)
+      ? trigger
+      : (props.fallbackAnchor ?? trigger);
   if (supportsNativePopover(popover)) {
     try {
-      popover.showPopover(trigger ? { source: trigger } : undefined);
+      popover.showPopover(anchor ? { source: anchor } : undefined);
       menuOpen.value = true;
       fallbackOpen.value = false;
     } catch {
@@ -294,6 +330,37 @@ onUnmounted(() => {
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
+}
+
+.snooze-picker:has(> .menu-item) {
+  display: flex;
+  inline-size: 100%;
+}
+
+.snooze-trigger.menu-item {
+  inline-size: 100%;
+  justify-content: flex-start;
+  min-block-size: 2rem;
+  padding: 0.35rem 0.55rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.snooze-trigger.menu-item:hover,
+.snooze-trigger.menu-item.active {
+  background-color: var(--bg-surface-hover);
+  color: var(--ink-primary);
+}
+
+.menu-hint {
+  margin-inline-start: auto;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--ink-muted);
 }
 
 .snooze-trigger {

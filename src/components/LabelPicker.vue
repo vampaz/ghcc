@@ -5,7 +5,8 @@
       ref="triggerRef"
       type="button"
       class="label-picker-trigger"
-      :class="{ compact, active: menuOpen, saving: isSaving }"
+      :class="{ compact, 'menu-item': menuItem, active: menuOpen, saving: isSaving }"
+      :role="menuItem && !supportsFocusgroup ? 'menuitem' : undefined"
       aria-haspopup="menu"
       :aria-expanded="menuOpen ? 'true' : 'false'"
       :aria-controls="popoverId"
@@ -16,8 +17,9 @@
     >
       <progress v-if="isSaving" class="loading-spinner" aria-label="Updating labels"></progress>
       <CarbonIcon v-else name="tag" :size="13" />
-      <span v-if="!compact">Labels</span>
-      <CarbonIcon name="chevron-down" :size="12" />
+      <span v-if="!compact || menuItem">{{ menuItem ? 'Labels…' : 'Labels' }}</span>
+      <CarbonIcon v-if="!menuItem" name="chevron-down" :size="12" />
+      <span v-else class="menu-sub-caret" aria-hidden="true">›</span>
     </button>
 
     <div
@@ -156,12 +158,14 @@ interface Props {
   repoLabelsState?: RepoLabelsState;
   labelState?: PrLabelsState;
   compact?: boolean;
+  menuItem?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   repoLabelsState: () => IDLE_REPO_LABELS_STATE,
   labelState: () => IDLE_PR_LABELS_STATE,
   compact: false,
+  menuItem: false,
 });
 
 const emit = defineEmits<{
@@ -183,6 +187,8 @@ const menuOpen = ref<boolean>(false);
 const fallbackOpen = ref<boolean>(false);
 const filterQuery = ref<string>('');
 let suppressNextOpen = false;
+const supportsFocusgroup =
+  typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype;
 
 const isSaving = computed<boolean>(() => props.labelState.status === 'saving');
 
@@ -459,6 +465,38 @@ onUnmounted(() => {
   position: relative;
   flex: 0 0 auto;
   display: inline-flex;
+}
+
+.label-picker:has(> .menu-item) {
+  display: flex;
+  inline-size: 100%;
+}
+
+.label-picker-trigger.menu-item {
+  inline-size: 100%;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  min-block-size: 2rem;
+  padding: 0.35rem 0.55rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.label-picker-trigger.menu-item:hover,
+.label-picker-trigger.menu-item.active {
+  background-color: var(--bg-surface-hover);
+  color: var(--ink-primary);
+}
+
+.menu-sub-caret {
+  margin-inline-start: auto;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+  line-height: 1;
 }
 
 .label-picker-trigger {

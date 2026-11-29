@@ -132,13 +132,13 @@
 
           <span class="pr-metrics-row">
             <span class="ci-mini" :title="ciTooltip">
-              <span class="ci-mini-track" aria-hidden="true">
+              <span v-if="pr.ci.state !== 'none'" class="ci-mini-track" aria-hidden="true">
                 <span class="ci-pass" :style="{ width: `${ciWidths.pass}%` }"></span>
                 <span class="ci-pend" :style="{ width: `${ciWidths.pend}%` }"></span>
                 <span class="ci-fail" :style="{ width: `${ciWidths.fail}%` }"></span>
               </span>
-              <span v-if="pr.ci.hiddenCount > 0" class="ci-cap-note mono-num">
-                +{{ pr.ci.hiddenCount }}
+              <span class="ci-summary-text mono-num" :data-state="pr.ci.state">
+                {{ ciSummaryLabel }}
               </span>
             </span>
 
@@ -159,54 +159,31 @@
       </div>
 
       <div class="pr-card-actions">
-        <button
-          type="button"
-          class="pin-btn"
-          :class="{ active: isPinned }"
-          :aria-pressed="isPinned ? 'true' : 'false'"
-          :aria-disabled="triageState.status === 'saving' ? 'true' : undefined"
-          :aria-label="`${isPinned ? 'Unpin' : 'Pin'} — ${pr.key}`"
-          :title="isPinned ? 'Unpin pull request (p)' : 'Pin pull request to top (p)'"
-          @click="onPinClick"
-        >
-          <CarbonIcon :name="isPinned ? 'pin-filled' : 'pin'" :size="13" />
-        </button>
-
-        <SnoozePicker
-          compact
-          :pr="pr"
-          :now-ms="nowMs"
-          :triage-state="triageState"
-          @snooze="(target, condition) => $emit('snooze', target, condition)"
-          @unsnooze="$emit('unsnooze', $event)"
-        />
-
-        <LabelPicker
-          compact
-          :pr="pr"
-          :repo-labels-state="repoLabelsState"
-          :label-state="labelState"
-          @load-labels="$emit('load-labels', $event)"
-          @retry-load="$emit('retry-load-labels', $event)"
-          @update-labels="(target, labels) => $emit('update-labels', target, labels)"
-        />
-
-        <span class="pr-actions-spacer" aria-hidden="true"></span>
-
         <MergeControl
-          v-if="!pr.isDraft"
+          v-if="showInlineMerge"
           compact
           :pr="pr"
           :merge-state="mergeState"
           @request-merge="(target, method) => $emit('request-merge', target, method)"
         />
 
-        <DraftToggle
-          :pr-key="pr.key"
-          :is-draft="pr.isDraft"
-          :draft-state="draftState"
-          @toggle="$emit('toggle-draft', pr, $event)"
-        />
+        <button
+          v-if="pr.isDraft"
+          type="button"
+          class="mark-ready-btn"
+          :aria-disabled="draftState.status === 'updating' ? 'true' : undefined"
+          :aria-label="`Ready — ${pr.key}`"
+          title="Mark pull request ready for review"
+          @click="onQuickMarkReady"
+        >
+          <progress
+            v-if="draftState.status === 'updating'"
+            class="loading-spinner"
+            aria-label="Marking ready for review"
+          ></progress>
+          <CarbonIcon v-else name="checkmark" :size="13" />
+          <span>{{ draftState.status === 'updating' ? 'Updating' : 'Mark ready' }}</span>
+        </button>
 
         <button
           v-if="showRerunButton"
@@ -256,6 +233,117 @@
           <span>{{ syncButtonText }}</span>
         </button>
 
+        <span class="pr-actions-spacer" aria-hidden="true"></span>
+
+        <div class="card-more-wrap">
+          <button
+            :id="moreTriggerId"
+            ref="moreTriggerRef"
+            type="button"
+            class="card-more-btn"
+            :class="{ active: moreOpen }"
+            aria-haspopup="menu"
+            :aria-expanded="moreOpen ? 'true' : 'false'"
+            :aria-controls="morePopoverId"
+            :aria-label="`More actions — ${pr.key}`"
+            title="More actions (pin, snooze, labels, draft, merge)"
+            @pointerdown="onMorePointerDown"
+            @click="onMoreClick"
+            @keydown="onMoreTriggerKeydown"
+          >
+            <span aria-hidden="true">···</span>
+          </button>
+
+          <div
+            :id="morePopoverId"
+            ref="morePopoverRef"
+            popover="auto"
+            class="card-actions-popover"
+            :class="{ 'fallback-open': moreFallbackOpen }"
+            @toggle="onMorePopoverToggle"
+            @keydown="onMoreMenuKeydown"
+          >
+            <div
+              ref="moreMenuRef"
+              :role="supportsFocusgroup ? undefined : 'menu'"
+              focusgroup="menu nomemory"
+              :aria-labelledby="moreTriggerId"
+              class="card-more-menu"
+            >
+              <button
+                type="button"
+                class="card-more-item"
+                :class="{ active: isPinned }"
+                :role="supportsFocusgroup ? undefined : 'menuitem'"
+                :aria-disabled="triageState.status === 'saving' ? 'true' : undefined"
+                :aria-label="`${isPinned ? 'Unpin' : 'Pin'} — ${pr.key}`"
+                @click="onOverflowPin"
+              >
+                <CarbonIcon :name="isPinned ? 'pin-filled' : 'pin'" :size="13" />
+                <span>{{ isPinned ? 'Unpin from top' : 'Pin to top' }}</span>
+                <span class="menu-hint" aria-hidden="true">p</span>
+              </button>
+
+              <SnoozePicker
+                menu-item
+                :pr="pr"
+                :now-ms="nowMs"
+                :triage-state="triageState"
+                :fallback-anchor="moreTriggerRef"
+                @snooze="onOverflowSnooze"
+                @unsnooze="onOverflowUnsnooze"
+              />
+
+              <LabelPicker
+                menu-item
+                :pr="pr"
+                :repo-labels-state="repoLabelsState"
+                :label-state="labelState"
+                @load-labels="$emit('load-labels', $event)"
+                @retry-load="$emit('retry-load-labels', $event)"
+                @update-labels="(target, labels) => $emit('update-labels', target, labels)"
+              />
+
+              <hr class="card-more-sep" />
+
+              <button
+                type="button"
+                class="card-more-item"
+                :role="supportsFocusgroup ? undefined : 'menuitem'"
+                :aria-disabled="draftState.status === 'updating' ? 'true' : undefined"
+                :aria-label="`${pr.isDraft ? 'Ready' : 'Draft'} — ${pr.key}`"
+                @click="onOverflowDraft"
+              >
+                <CarbonIcon :name="pr.isDraft ? 'checkmark' : 'subtract'" :size="13" />
+                <span>{{ pr.isDraft ? 'Mark ready for review' : 'Convert to draft' }}</span>
+              </button>
+
+              <button
+                v-if="!pr.isDraft && !showInlineMerge"
+                type="button"
+                class="card-more-item"
+                :role="supportsFocusgroup ? undefined : 'menuitem'"
+                :aria-disabled="
+                  pr.merge.state === 'conflicting' || mergeState.status === 'merging'
+                    ? 'true'
+                    : undefined
+                "
+                :aria-label="`Squash — ${pr.key}`"
+                :title="
+                  pr.merge.state === 'conflicting'
+                    ? 'Resolve merge conflicts before merging'
+                    : `Squash and merge into ${pr.baseRefName}`
+                "
+                @click="onOverflowMerge"
+              >
+                <CarbonIcon name="branch" :size="13" />
+                <span>Squash and merge…</span>
+                <span class="menu-hint" aria-hidden="true">bypass</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
         <a
           :href="pr.url"
           target="_blank"
@@ -298,9 +386,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, onUnmounted, ref, useId } from 'vue';
 import CarbonIcon from '@/components/CarbonIcon.vue';
-import DraftToggle from '@/components/DraftToggle.vue';
 import LabelPicker from '@/components/LabelPicker.vue';
 import MergeControl from '@/components/MergeControl.vue';
 import SnoozePicker from '@/components/SnoozePicker.vue';
@@ -322,6 +409,7 @@ import {
 } from '@/composables/use-dashboard-state';
 import type { MergeMethod, PrView, SnoozeCondition } from '@/types/pr';
 import { formatIdleCompact } from '@/utils/format';
+import { isPrReadyToMerge } from '@/utils/ready-to-merge';
 import { formatSnoozeBadge, isPrPinned, isPrSnoozed } from '@/utils/triage';
 
 interface Props {
@@ -427,12 +515,294 @@ const overlapTooltip = computed<string>(() => {
   return `Touches shared files with open PR(s): ${summary}`;
 });
 
-function onPinClick(): void {
+const moreUid = useId();
+const moreTriggerId = `card-more-trigger-${moreUid}`;
+const morePopoverId = `card-more-popover-${moreUid}`;
+const moreTriggerRef = ref<HTMLButtonElement | null>(null);
+const morePopoverRef = ref<HTMLDivElement | null>(null);
+const moreMenuRef = ref<HTMLDivElement | null>(null);
+const moreOpen = ref<boolean>(false);
+const moreFallbackOpen = ref<boolean>(false);
+let moreWasOpenOnPointerDown = false;
+let enterMoreOnOpen = false;
+
+const supportsFocusgroup =
+  typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype;
+
+const showInlineMerge = computed<boolean>(
+  () => !props.pr.isDraft && (isPrReadyToMerge(props.pr) || props.mergeState.status !== 'idle'),
+);
+
+function supportsNativePopover(el: HTMLElement | null): el is HTMLElement & {
+  showPopover: (options?: { source?: HTMLElement }) => void;
+  hidePopover: () => void;
+} {
+  return Boolean(
+    el && typeof el.showPopover === 'function' && typeof el.hidePopover === 'function',
+  );
+}
+
+function supportsAnchorPositioning(): boolean {
+  return (
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('position-area', 'block-end')
+  );
+}
+
+function positionMorePopover(): void {
+  if (supportsAnchorPositioning()) {
+    return;
+  }
+  const popover = morePopoverRef.value;
+  const trigger = moreTriggerRef.value;
+  if (!popover || !trigger || typeof window === 'undefined') {
+    return;
+  }
+  const rect = trigger.getBoundingClientRect();
+  const width = popover.offsetWidth || 224;
+  const height = popover.offsetHeight || 220;
+  const margin = 8;
+
+  let left = rect.right - width;
+  if (left < margin) {
+    left = Math.max(margin, rect.left);
+  }
+  if (left + width > window.innerWidth - margin) {
+    left = Math.max(margin, window.innerWidth - width - margin);
+  }
+
+  let top = rect.bottom + 4;
+  if (top + height > window.innerHeight - margin && rect.top - height - 4 >= margin) {
+    top = rect.top - height - 4;
+  } else if (top + height > window.innerHeight - margin) {
+    top = Math.max(margin, window.innerHeight - height - margin);
+  }
+
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(top)}px`;
+}
+
+function getMoreMenuItems(): HTMLButtonElement[] {
+  const menu = moreMenuRef.value;
+  if (!menu) {
+    return [];
+  }
+  return Array.from(
+    menu.querySelectorAll<HTMLButtonElement>(
+      ':scope > button, :scope > .snooze-picker > button, :scope > .label-picker > button',
+    ),
+  ).filter((btn) => !btn.disabled && btn.getAttribute('aria-disabled') !== 'true');
+}
+
+function onMoreClickOutside(event: MouseEvent): void {
+  const target = event.target as Node | null;
+  if (
+    target &&
+    (morePopoverRef.value?.contains(target) || moreTriggerRef.value?.contains(target))
+  ) {
+    return;
+  }
+  closeMoreMenu(false);
+}
+
+function onMoreWindowResize(): void {
+  if (moreOpen.value) {
+    positionMorePopover();
+  }
+}
+
+function detachMoreListeners(): void {
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('click', onMoreClickOutside, { capture: true });
+  }
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', onMoreWindowResize);
+  }
+}
+
+function closeMoreMenu(restoreFocus = false): void {
+  const popover = morePopoverRef.value;
+  if (supportsNativePopover(popover)) {
+    try {
+      popover.hidePopover();
+    } catch {
+      // Already closed
+    }
+  }
+  moreFallbackOpen.value = false;
+  moreOpen.value = false;
+  detachMoreListeners();
+  if (restoreFocus) {
+    moreTriggerRef.value?.focus();
+  }
+}
+
+function openMoreMenu(focusFirst = false): void {
+  enterMoreOnOpen = focusFirst;
+  const popover = morePopoverRef.value;
+  const trigger = moreTriggerRef.value;
+  if (supportsNativePopover(popover)) {
+    try {
+      popover.showPopover(trigger ? { source: trigger } : undefined);
+      moreOpen.value = true;
+      moreFallbackOpen.value = false;
+    } catch {
+      moreFallbackOpen.value = true;
+      moreOpen.value = true;
+      if (typeof document !== 'undefined') {
+        document.addEventListener('click', onMoreClickOutside, { capture: true });
+      }
+    }
+  } else {
+    moreFallbackOpen.value = true;
+    moreOpen.value = true;
+    if (typeof document !== 'undefined') {
+      document.addEventListener('click', onMoreClickOutside, { capture: true });
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', onMoreWindowResize);
+  }
+  void nextTick(() => {
+    positionMorePopover();
+    if (focusFirst) {
+      getMoreMenuItems()[0]?.focus();
+      enterMoreOnOpen = false;
+    }
+  });
+}
+
+function onMorePointerDown(): void {
+  moreWasOpenOnPointerDown = moreOpen.value;
+}
+
+function onMoreClick(): void {
+  if (moreWasOpenOnPointerDown) {
+    moreWasOpenOnPointerDown = false;
+    closeMoreMenu(false);
+    return;
+  }
+  if (moreOpen.value) {
+    closeMoreMenu(false);
+  } else {
+    openMoreMenu(false);
+  }
+}
+
+function onMoreTriggerKeydown(event: KeyboardEvent): void {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (moreOpen.value) {
+      getMoreMenuItems()[0]?.focus();
+    } else {
+      openMoreMenu(true);
+    }
+  }
+}
+
+function onMorePopoverToggle(event: Event): void {
+  const toggleEvent = event as ToggleEvent;
+  if (toggleEvent.newState === 'open') {
+    moreOpen.value = true;
+    void nextTick(() => {
+      positionMorePopover();
+      if (enterMoreOnOpen) {
+        getMoreMenuItems()[0]?.focus();
+        enterMoreOnOpen = false;
+      }
+    });
+  } else {
+    moreOpen.value = false;
+    moreFallbackOpen.value = false;
+    enterMoreOnOpen = false;
+    detachMoreListeners();
+  }
+}
+
+function onMoreMenuKeydown(event: KeyboardEvent): void {
+  if (
+    event.target instanceof HTMLElement &&
+    event.target.closest('.snooze-picker-popover, .label-picker-popover')
+  ) {
+    return;
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeMoreMenu(true);
+    return;
+  }
+  if (event.key === 'Tab') {
+    closeMoreMenu(false);
+    return;
+  }
+  if (supportsFocusgroup || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    return;
+  }
+  const items = getMoreMenuItems();
+  if (items.length === 0) {
+    return;
+  }
+  event.preventDefault();
+  const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+  let nextIdx = 0;
+  if (event.key === 'Home') {
+    nextIdx = 0;
+  } else if (event.key === 'End') {
+    nextIdx = items.length - 1;
+  } else if (event.key === 'ArrowUp') {
+    nextIdx = currentIdx <= 0 ? items.length - 1 : currentIdx - 1;
+  } else {
+    nextIdx = currentIdx < 0 || currentIdx >= items.length - 1 ? 0 : currentIdx + 1;
+  }
+  items[nextIdx]?.focus();
+}
+
+function onOverflowPin(): void {
   if (props.triageState.status === 'saving') {
     return;
   }
+  closeMoreMenu(false);
   emit('toggle-pin', props.pr);
 }
+
+function onOverflowSnooze(target: PrView, condition: SnoozeCondition): void {
+  closeMoreMenu(false);
+  emit('snooze', target, condition);
+}
+
+function onOverflowUnsnooze(target: PrView): void {
+  closeMoreMenu(false);
+  emit('unsnooze', target);
+}
+
+function onOverflowDraft(): void {
+  if (props.draftState.status === 'updating') {
+    return;
+  }
+  closeMoreMenu(false);
+  emit('toggle-draft', props.pr, !props.pr.isDraft);
+}
+
+function onQuickMarkReady(): void {
+  if (props.draftState.status === 'updating' || !props.pr.isDraft) {
+    return;
+  }
+  emit('toggle-draft', props.pr, false);
+}
+
+function onOverflowMerge(): void {
+  if (props.pr.merge.state === 'conflicting' || props.mergeState.status === 'merging') {
+    return;
+  }
+  closeMoreMenu(false);
+  emit('request-merge', props.pr, 'squash');
+}
+
+onUnmounted(() => {
+  detachMoreListeners();
+});
 
 const showRerunButton = computed<boolean>(
   () => props.pr.ci.state === 'failing' || props.rerunState.status !== 'idle',
@@ -535,6 +905,25 @@ const ciWidths = computed(() => {
   const fail = Math.round((failing.length / total) * 100);
   const pend = Math.max(0, 100 - pass - fail);
   return { pass, pend, fail };
+});
+
+const ciSummaryLabel = computed<string>(() => {
+  const { passing, failing, pending, hiddenCount, state } = props.pr.ci;
+  if (state === 'none') {
+    return 'No CI';
+  }
+  const shown = passing + failing.length + pending;
+  const total = shown + hiddenCount;
+  if (failing.length > 0) {
+    return total > 0 ? `${failing.length} fail / ${total}` : `${failing.length} fail`;
+  }
+  if (pending > 0) {
+    return total > 0 ? `${pending} pend / ${total}` : `${pending} pend`;
+  }
+  if (hiddenCount > 0) {
+    return `${passing}+ / ${total} pass`;
+  }
+  return total > 0 ? `${passing}/${total} pass` : 'CI passing';
 });
 
 const ciTooltip = computed<string>(() => {
@@ -651,30 +1040,152 @@ const diffWidths = computed(() => {
   opacity: 0.78;
 }
 
-.pin-btn {
+.mark-ready-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  min-block-size: 2rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--accent-emerald);
+  background-color: var(--accent-emerald-bg);
+  color: var(--accent-emerald);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mark-ready-btn:hover:not([aria-disabled='true']) {
+  background-color: var(--accent-emerald);
+  color: #ffffff;
+}
+
+.mark-ready-btn[aria-disabled='true'] {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.card-more-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.card-more-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-block-size: 2rem;
   min-inline-size: 2rem;
-  padding: 0.25rem 0.45rem;
+  padding: 0.2rem 0.45rem;
   border-radius: 0.375rem;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface-muted);
   color: var(--ink-secondary);
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
   cursor: pointer;
 }
 
-.pin-btn:hover {
+.card-more-btn:hover,
+.card-more-btn.active {
   border-color: var(--border-strong);
   background-color: var(--bg-surface-hover);
   color: var(--ink-primary);
 }
 
-.pin-btn.active {
-  border-color: var(--accent-blue);
-  background-color: var(--accent-blue-bg);
+.card-actions-popover {
+  margin: 0;
+  padding: 0.3rem;
+  inline-size: min(14.5rem, calc(100vw - 1rem));
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.32);
+  z-index: 60;
+}
+
+@supports (position-area: block-end) {
+  .card-actions-popover {
+    position-area: block-end span-inline-start;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+    inset: auto;
+    margin-block: 0.25rem;
+  }
+}
+
+@supports not (position-area: block-end) {
+  .card-actions-popover {
+    position: fixed;
+    inset: auto;
+  }
+}
+
+.card-actions-popover:not(:popover-open):not(.fallback-open) {
+  display: none;
+}
+
+.card-actions-popover.fallback-open {
+  display: block;
+}
+
+.card-more-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.card-more-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  inline-size: 100%;
+  min-block-size: 2rem;
+  padding: 0.35rem 0.55rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.card-more-item:hover:not([aria-disabled='true']),
+.card-more-item:focus-visible {
+  background-color: var(--bg-surface-hover);
+}
+
+.card-more-item.active {
   color: var(--accent-blue);
+  font-weight: 600;
+}
+
+.card-more-item[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.menu-hint {
+  margin-inline-start: auto;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--ink-muted);
+}
+
+.card-more-sep {
+  margin: 0.2rem 0.25rem;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .pr-card-body {
@@ -826,8 +1337,22 @@ const diffWidths = computed(() => {
   background-color: var(--accent-red);
 }
 
-.ci-cap-note {
-  font-size: 0.7rem;
+.ci-summary-text {
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.ci-summary-text[data-state='failing'] {
+  color: var(--accent-red);
+  font-weight: 600;
+}
+
+.ci-summary-text[data-state='pending'] {
+  color: var(--accent-blue);
+}
+
+.ci-summary-text[data-state='none'] {
   color: var(--ink-muted);
 }
 
