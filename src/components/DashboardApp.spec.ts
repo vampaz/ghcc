@@ -472,6 +472,21 @@ describe('DashboardApp', () => {
     await flushPromises();
     expect(wrapper.find('.inspector-inline').exists()).toBe(false);
 
+    // Narrow viewport exposes mobile section switcher for Queue, Ready & Wait, and Reviewers
+    const sectionBtns = wrapper.findAll('.mobile-section-btn');
+    expect(sectionBtns).toHaveLength(3);
+    expect(wrapper.find('.dashboard-grid').attributes('data-mobile-section')).toBe('queue');
+
+    await sectionBtns[1]!.trigger('click');
+    expect(wrapper.find('.dashboard-grid').attributes('data-mobile-section')).toBe('ready-waiting');
+
+    await sectionBtns[2]!.trigger('click');
+    expect(wrapper.find('.dashboard-grid').attributes('data-mobile-section')).toBe('reviewers');
+
+    // Selecting a KPI bucket automatically returns mobile view to queue
+    await wrapper.findAll('.kpi-tile')[0]!.trigger('click');
+    expect(wrapper.find('.dashboard-grid').attributes('data-mobile-section')).toBe('queue');
+
     wrapper.unmount();
   });
 

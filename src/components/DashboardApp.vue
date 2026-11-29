@@ -90,7 +90,54 @@
         />
       </div>
 
-      <div class="dashboard-grid" :class="{ 'single-column': !showWaitingRail }">
+      <div
+        v-if="showWaitingRail"
+        class="mobile-section-switcher"
+        role="group"
+        aria-label="Dashboard sections"
+      >
+        <button
+          type="button"
+          class="mobile-section-btn"
+          :class="{ active: mobileSection === 'queue' }"
+          :aria-pressed="mobileSection === 'queue' ? 'true' : 'false'"
+          @click="mobileSection = 'queue'"
+        >
+          <span>Queue</span>
+          <span class="mobile-section-count mono-num">{{ primaryQueuePulls.length }}</span>
+        </button>
+        <button
+          type="button"
+          class="mobile-section-btn"
+          :class="{ active: mobileSection === 'ready-waiting' }"
+          :aria-pressed="mobileSection === 'ready-waiting' ? 'true' : 'false'"
+          @click="mobileSection = 'ready-waiting'"
+        >
+          <span>Ready &amp; Wait</span>
+          <span
+            class="mobile-section-count mono-num"
+            :class="{ ready: readyPullRequests.length > 0 }"
+          >
+            {{ readyPullRequests.length + waitingPullRequests.length }}
+          </span>
+        </button>
+        <button
+          type="button"
+          class="mobile-section-btn"
+          :class="{ active: mobileSection === 'reviewers' }"
+          :aria-pressed="mobileSection === 'reviewers' ? 'true' : 'false'"
+          @click="mobileSection = 'reviewers'"
+        >
+          <span>Reviewers</span>
+          <span class="mobile-section-count mono-num">{{ reviewerLoad.entries.length }}</span>
+        </button>
+      </div>
+
+      <div
+        class="dashboard-grid"
+        :class="{ 'single-column': !showWaitingRail }"
+        :data-mobile-section="showWaitingRail ? mobileSection : 'queue'"
+      >
         <ActionQueue
           :pull-requests="primaryQueuePulls"
           :selected-key="activeKey"
@@ -188,6 +235,7 @@
           aria-label="Ready and waiting queues"
         >
           <ReadyPanel
+            class="rail-ready-waiting"
             :pull-requests="readyPullRequests"
             :selected-key="activeKey"
             :now-ms="nowMs"
@@ -248,6 +296,7 @@
           </ReadyPanel>
 
           <WaitingPanel
+            class="rail-ready-waiting"
             :pull-requests="waitingPullRequests"
             :selected-key="activeKey"
             :now-ms="nowMs"
@@ -310,6 +359,7 @@
           </WaitingPanel>
 
           <ReviewerLoadPanel
+            class="rail-reviewers"
             :entries="reviewerLoad.entries"
             :active-query="q"
             @filter-reviewer="onFilterByReviewer"
@@ -576,6 +626,8 @@ type MermaidFullscreenState =
   | { status: 'closed' }
   | { status: 'open'; title: string; source: string };
 
+type MobileSection = 'queue' | 'ready-waiting' | 'reviewers';
+
 const {
   clientState,
   snapshot,
@@ -756,6 +808,7 @@ const {
 
 const paletteOpen = ref<boolean>(false);
 const shipRadarOpen = ref<boolean>(false);
+const mobileSection = ref<MobileSection>('queue');
 const shortcutsTriggerRef = ref<HTMLButtonElement | null>(null);
 const shortcutsPopoverRef = ref<HTMLDivElement | null>(null);
 const shortcutsOpen = ref<boolean>(false);
@@ -1065,6 +1118,7 @@ const reviewerLoad = computed(() => deriveReviewerLoad(ownershipFilteredPulls.va
 function onFilterByReviewer(login: string): void {
   const token = `reviewer:${login}`;
   q.value = q.value.trim().toLowerCase() === token.toLowerCase() ? '' : token;
+  mobileSection.value = 'queue';
 }
 
 function onToggleRepo(repoName: string, allRepos: string[]): void {
@@ -1606,6 +1660,7 @@ const selectedPr = computed<PrView | null>(() => {
 
 function onSelectBucket(next: BucketFilter): void {
   bucket.value = next;
+  mobileSection.value = 'queue';
 }
 
 function onSelectPr(pr: PrView): void {
@@ -1901,6 +1956,61 @@ onUnmounted(() => {
   gap: 0.75rem;
 }
 
+.mobile-section-switcher {
+  display: none;
+  flex: 0 0 auto;
+  border-radius: 0.45rem;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  overflow: hidden;
+}
+
+.mobile-section-btn {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-block-size: 2.2rem;
+  padding: 0.3rem 0.45rem;
+  border: 0;
+  border-right: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mobile-section-btn:last-child {
+  border-right: 0;
+}
+
+.mobile-section-btn.active {
+  background-color: var(--accent-blue-bg);
+  color: var(--accent-blue);
+}
+
+.mobile-section-count {
+  padding: 0.04rem 0.34rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background-color: var(--bg-surface-muted);
+  color: var(--ink-secondary);
+}
+
+.mobile-section-btn.active .mobile-section-count {
+  background-color: color-mix(in srgb, var(--accent-blue) 18%, transparent);
+  color: var(--accent-blue);
+}
+
+.mobile-section-count.ready {
+  background-color: var(--accent-emerald-bg);
+  color: var(--accent-emerald);
+}
+
 .dashboard-grid {
   flex: 1 1 auto;
   min-block-size: 0;
@@ -2104,12 +2214,30 @@ onUnmounted(() => {
 }
 
 @media (max-width: 1023px) {
+  .mobile-section-switcher {
+    display: flex;
+  }
+
   .dashboard-grid {
     display: flex;
     flex-direction: column;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding-block-end: 0.75rem;
+  }
+
+  .dashboard-grid[data-mobile-section='queue'] > .context-rail {
+    display: none;
+  }
+
+  .dashboard-grid[data-mobile-section='ready-waiting'] > :deep(.action-queue),
+  .dashboard-grid[data-mobile-section='ready-waiting'] :deep(.rail-reviewers) {
+    display: none;
+  }
+
+  .dashboard-grid[data-mobile-section='reviewers'] > :deep(.action-queue),
+  .dashboard-grid[data-mobile-section='reviewers'] :deep(.rail-ready-waiting) {
+    display: none;
   }
 
   .context-rail {
