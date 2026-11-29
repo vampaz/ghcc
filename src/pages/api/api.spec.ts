@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET as getHealth } from '@/pages/api/health';
 import { DELETE as deletePreset, GET as getPresets, POST as postPreset } from '@/pages/api/presets';
 import { GET as getPullDetail } from '@/pages/api/pull/[owner]/[repo]/[number]';
+import { POST as autoMergeRoute } from '@/pages/api/pull/[owner]/[repo]/[number]/auto-merge';
 import { GET as getCheckSummary } from '@/pages/api/pull/[owner]/[repo]/[number]/checks/[checkRunId]/summary';
 import { POST as postToggleDraft } from '@/pages/api/pull/[owner]/[repo]/[number]/draft';
 import { POST as postPullLabels } from '@/pages/api/pull/[owner]/[repo]/[number]/labels';
@@ -29,8 +30,12 @@ import {
   fixtureArchivedRepo,
   fixtureNoCiRollup,
 } from '@/server/derive/__fixtures__/pull-requests';
-import { createGitHubClient, selectFailedLatestWorkflowRunIds } from '@/server/github-client';
-import { setRuntimeForTesting } from '@/server/runtime';
+import {
+  createGitHubClient,
+  selectFailedLatestWorkflowRunIds,
+  type GitHubClient,
+} from '@/server/github-client';
+import { getRuntime, setRuntimeForTesting } from '@/server/runtime';
 import { createSnapshotService } from '@/server/snapshot-service';
 import { StateStore } from '@/server/state-store';
 import type { SnapshotResponse } from '@/types/pr';
@@ -2244,5 +2249,72 @@ describe('API routes (mocked fetch)', () => {
     );
     expect(deleted.status).toBe(200);
     expect(await deleted.json()).toEqual({ presets: [] });
+  });
+
+  it('POST /api/pull/:owner/:repo/:number/auto-merge enforces same-origin, validates body, and arms/disarms auto-merge', async () => {
+    const { setPullAutoMerge } = (() => {
+      const fn = vi.fn<NonNullable<GitHubClient['setPullAutoMerge']>>(
+        async (_o, _r, _n, enabled) => ({
+          ok: true,
+          autoMerge: enabled,
+          autoMergeMethod: enabled ? 'SQUASH' : null,
+        }),
+      );
+      return { setPullAutoMerge: fn };
+    })();
+
+    const runtime = getRuntime();
+    runtime.githubClient.setPullAutoMerge = setPullAutoMerge;
+
+    const crossOrigin = await autoMergeRoute(
+      makeApiContext(
+        new Request('http://127.0.0.1:4321/api/pull/acme/core-api/101/auto-merge', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            origin: 'https://evil.example',
+            'sec-fetch-site': 'cross-site',
+          },
+          body: JSON.stringify({ enabled: true }),
+        }),
+        { owner: 'acme', repo: 'core-api', number: '101' },
+      ),
+    );
+    expect(crossOrigin.status).toBe(403);
+
+    const sameOriginHeaders = {
+      'content-type': 'application/json',
+      origin: 'http://127.0.0.1:4321',
+      'sec-fetch-site': 'same-origin',
+    };
+
+    const badBody = await autoMergeRoute(
+      makeApiContext(
+        new Request('http://127.0.0.1:4321/api/pull/acme/core-api/101/auto-merge', {
+          method: 'POST',
+          headers: sameOriginHeaders,
+          body: JSON.stringify({ enabled: 'yes' }),
+        }),
+        { owner: 'acme', repo: 'core-api', number: '101' },
+      ),
+    );
+    expect(badBody.status).toBe(400);
+
+    const armed = await autoMergeRoute(
+      makeApiContext(
+        new Request('http://127.0.0.1:4321/api/pull/acme/core-api/101/auto-merge', {
+          method: 'POST',
+          headers: sameOriginHeaders,
+          body: JSON.stringify({ enabled: true, mergeMethod: 'squash' }),
+        }),
+        { owner: 'acme', repo: 'core-api', number: '101' },
+      ),
+    );
+    expect(armed.status).toBe(200);
+    expect(await armed.json()).toEqual({ ok: true, autoMerge: true, autoMergeMethod: 'SQUASH' });
+    expect(setPullAutoMerge).toHaveBeenCalledWith('acme', 'core-api', 101, true, {
+      mergeMethod: 'squash',
+      expectedHeadSha: undefined,
+    });
   });
 });

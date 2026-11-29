@@ -2944,4 +2944,64 @@ describe('DashboardApp', () => {
 
     wrapper.unmount();
   });
+
+  it('arms and disarms GitHub auto-merge with two-step inline confirmation in the inspector', async () => {
+    const autoMergeCalls: Array<{ enabled: boolean }> = [];
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/presets') {
+        return new Response(JSON.stringify({ presets: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/pull/acme/core-api/101') {
+        return new Response(JSON.stringify(makeDetail()), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/pull/acme/core-api/101/auto-merge' && init?.method === 'POST') {
+        const parsed = JSON.parse(String(init.body)) as { enabled: boolean };
+        autoMergeCalls.push(parsed);
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            autoMerge: parsed.enabled,
+            autoMergeMethod: parsed.enabled ? 'SQUASH' : null,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify(makeSnapshot()), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: '"automerge-1"' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    await wrapper.find('.action-queue .pr-card .pr-card-trigger').trigger('click');
+    await flushPromises();
+
+    const inspector = wrapper.find('.inspector-dialog');
+    await inspector.find('.auto-merge-btn').trigger('click');
+    await flushPromises();
+    expect(autoMergeCalls).toHaveLength(0);
+    expect(inspector.find('.auto-merge-btn.confirm').exists()).toBe(true);
+
+    await inspector.find('.auto-merge-btn.confirm').trigger('click');
+    await flushPromises();
+    expect(autoMergeCalls).toEqual([{ enabled: true, mergeMethod: 'squash' }]);
+    expect(inspector.find('.auto-merge-btn.armed').text()).toContain('Disarm auto-merge');
+
+    await inspector.find('.auto-merge-btn.armed').trigger('click');
+    await flushPromises();
+    expect(autoMergeCalls).toHaveLength(2);
+    expect(autoMergeCalls[1]!.enabled).toBe(false);
+
+    wrapper.unmount();
+  });
 });

@@ -140,6 +140,7 @@
               :resolved-theme="resolvedTheme"
               :sync-state="syncStates[pr.key]"
               :draft-state="draftStates[pr.key]"
+              :auto-merge-state="autoMergeStates[pr.key]"
               :merge-state="mergeStates[pr.key]"
               :repo-labels-state="repoLabelsStates[pr.repository]"
               :label-state="labelStates[pr.key]"
@@ -167,6 +168,7 @@
               @retry-load-reviewers="onRetryLoadReviewers"
               @update-reviewers="updatePullReviewers"
               @toggle-draft="togglePullDraft"
+              @toggle-auto-merge="togglePullAutoMerge"
               @request-merge="openMergeConfirm"
               @load-labels="onLoadLabels"
               @retry-load-labels="onRetryLoadLabels"
@@ -202,6 +204,7 @@
                 :resolved-theme="resolvedTheme"
                 :sync-state="syncStates[pr.key]"
                 :draft-state="draftStates[pr.key]"
+                :auto-merge-state="autoMergeStates[pr.key]"
                 :merge-state="mergeStates[pr.key]"
                 :repo-labels-state="repoLabelsStates[pr.repository]"
                 :label-state="labelStates[pr.key]"
@@ -229,6 +232,7 @@
                 @retry-load-reviewers="onRetryLoadReviewers"
                 @update-reviewers="updatePullReviewers"
                 @toggle-draft="togglePullDraft"
+                @toggle-auto-merge="togglePullAutoMerge"
                 @request-merge="openMergeConfirm"
                 @load-labels="onLoadLabels"
                 @retry-load-labels="onRetryLoadLabels"
@@ -261,6 +265,7 @@
                 :resolved-theme="resolvedTheme"
                 :sync-state="syncStates[pr.key]"
                 :draft-state="draftStates[pr.key]"
+                :auto-merge-state="autoMergeStates[pr.key]"
                 :merge-state="mergeStates[pr.key]"
                 :repo-labels-state="repoLabelsStates[pr.repository]"
                 :label-state="labelStates[pr.key]"
@@ -288,6 +293,7 @@
                 @retry-load-reviewers="onRetryLoadReviewers"
                 @update-reviewers="updatePullReviewers"
                 @toggle-draft="togglePullDraft"
+                @toggle-auto-merge="togglePullAutoMerge"
                 @request-merge="openMergeConfirm"
                 @load-labels="onLoadLabels"
                 @retry-load-labels="onRetryLoadLabels"
@@ -347,6 +353,7 @@
       :resolved-theme="resolvedTheme"
       :sync-state="selectedPr ? syncStates[selectedPr.key] : undefined"
       :draft-state="selectedPr ? draftStates[selectedPr.key] : undefined"
+      :auto-merge-state="selectedPr ? autoMergeStates[selectedPr.key] : undefined"
       :merge-state="selectedPr ? mergeStates[selectedPr.key] : undefined"
       :repo-labels-state="selectedPr ? repoLabelsStates[selectedPr.repository] : undefined"
       :label-state="selectedPr ? labelStates[selectedPr.key] : undefined"
@@ -374,6 +381,7 @@
       @retry-load-reviewers="onRetryLoadReviewers"
       @update-reviewers="updatePullReviewers"
       @toggle-draft="togglePullDraft"
+      @toggle-auto-merge="togglePullAutoMerge"
       @request-merge="openMergeConfirm"
       @load-labels="onLoadLabels"
       @retry-load-labels="onRetryLoadLabels"
@@ -483,6 +491,7 @@ const {
   inspector,
   syncStates,
   draftStates,
+  autoMergeStates,
   mergeStates,
   repoLabelsStates,
   labelStates,
@@ -509,6 +518,7 @@ const {
   saveFilterPreset,
   deleteFilterPreset,
   togglePullDraft,
+  togglePullAutoMerge,
   mergePullRequest,
   loadRepoLabels,
   updatePullLabels,
@@ -1363,7 +1373,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 const PROTECTED_INSPECTOR_SELECTOR =
-  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn';
+  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn';
 let lastPointerDownProtected = false;
 
 function isProtectedInspectorTarget(target: EventTarget | null): boolean {

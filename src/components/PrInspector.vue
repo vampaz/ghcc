@@ -41,6 +41,7 @@
         :resolved-theme="resolvedTheme"
         :sync-state="syncState"
         :draft-state="draftState"
+        :auto-merge-state="autoMergeState"
         :merge-state="mergeState"
         :repo-labels-state="repoLabelsState"
         :label-state="labelState"
@@ -71,6 +72,9 @@
         @retry-load-reviewers="$emit('retry-load-reviewers', $event)"
         @update-reviewers="(target, changes) => $emit('update-reviewers', target, changes)"
         @toggle-draft="(target, nextDraft) => $emit('toggle-draft', target, nextDraft)"
+        @toggle-auto-merge="
+          (target, enabled, method) => $emit('toggle-auto-merge', target, enabled, method)
+        "
         @request-merge="(target, method) => $emit('request-merge', target, method)"
         @load-labels="$emit('load-labels', $event)"
         @retry-load-labels="$emit('retry-load-labels', $event)"
@@ -105,6 +109,7 @@
       :resolved-theme="resolvedTheme"
       :sync-state="syncState"
       :draft-state="draftState"
+      :auto-merge-state="autoMergeState"
       :merge-state="mergeState"
       :repo-labels-state="repoLabelsState"
       :label-state="labelState"
@@ -135,6 +140,9 @@
       @retry-load-reviewers="$emit('retry-load-reviewers', $event)"
       @update-reviewers="(target, changes) => $emit('update-reviewers', target, changes)"
       @toggle-draft="(target, nextDraft) => $emit('toggle-draft', target, nextDraft)"
+      @toggle-auto-merge="
+        (target, enabled, method) => $emit('toggle-auto-merge', target, enabled, method)
+      "
       @request-merge="(target, method) => $emit('request-merge', target, method)"
       @load-labels="$emit('load-labels', $event)"
       @retry-load-labels="$emit('retry-load-labels', $event)"
@@ -151,6 +159,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import CarbonIcon from '@/components/CarbonIcon.vue';
 import PrInspectorBody from '@/components/PrInspectorBody.vue';
 import {
+  IDLE_PR_AUTO_MERGE_STATE,
   IDLE_PR_DRAFT_STATE,
   IDLE_PR_LABELS_STATE,
   IDLE_PR_MERGE_STATE,
@@ -163,6 +172,7 @@ import {
   IDLE_REPO_REVIEWERS_STATE,
   type CheckSummaryState,
   type InspectorState,
+  type PrAutoMergeState,
   type PrDraftState,
   type PrLabelsState,
   type PrMergeState,
@@ -193,6 +203,7 @@ interface Props {
   resolvedTheme?: ResolvedTheme;
   syncState?: PrSyncState;
   draftState?: PrDraftState;
+  autoMergeState?: PrAutoMergeState;
   mergeState?: PrMergeState;
   repoLabelsState?: RepoLabelsState;
   labelState?: PrLabelsState;
@@ -212,6 +223,7 @@ const props = withDefaults(defineProps<Props>(), {
   resolvedTheme: 'dark',
   syncState: () => IDLE_PR_SYNC_STATE,
   draftState: () => IDLE_PR_DRAFT_STATE,
+  autoMergeState: () => IDLE_PR_AUTO_MERGE_STATE,
   mergeState: () => IDLE_PR_MERGE_STATE,
   repoLabelsState: () => IDLE_REPO_LABELS_STATE,
   labelState: () => IDLE_PR_LABELS_STATE,
@@ -237,6 +249,7 @@ defineEmits<{
     options?: { isActionsJob?: boolean; force?: boolean },
   ];
   'toggle-draft': [pr: PrView, nextDraft: boolean];
+  'toggle-auto-merge': [pr: PrView, enabled: boolean, method: MergeMethod];
   'request-merge': [pr: PrView, method: MergeMethod];
   'load-labels': [pr: PrView];
   'retry-load-labels': [pr: PrView];

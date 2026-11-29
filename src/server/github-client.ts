@@ -8,6 +8,7 @@ import type { RawPullRequest } from '@/server/derive/types';
 import { redactToken, sanitizeErrorMessage } from '@/server/redact';
 import { sanitizePrBodyHtml } from '@/server/sanitize-pr-html';
 import type {
+  AutoMergeResponse,
   CheckAnnotation,
   CheckSummaryResponse,
   MergeMethod,
@@ -715,6 +716,13 @@ export interface GitHubClient {
     number: number,
     isDraft: boolean,
   ): Promise<ToggleDraftResponse>;
+  setPullAutoMerge?(
+    owner: string,
+    repo: string,
+    number: number,
+    enabled: boolean,
+    options?: { mergeMethod?: MergeMethod; expectedHeadSha?: string },
+  ): Promise<AutoMergeResponse>;
   mergePullRequest(
     owner: string,
     repo: string,
@@ -2128,6 +2136,131 @@ export function createGitHubClient(deps: GitHubClientDeps): GitHubClient {
       }
 
       return { ok: true, isDraft: updated.isDraft };
+    },
+
+    async setPullAutoMerge(
+      owner: string,
+      repo: string,
+      number: number,
+      enabled: boolean,
+      options: { mergeMethod?: MergeMethod; expectedHeadSha?: string } = {},
+    ): Promise<AutoMergeResponse> {
+      const safeOwner = validateRepoSegment(owner, 'owner');
+      const safeRepo = validateRepoSegment(repo, 'repo');
+      const safeNum = validatePullNumber(number);
+      const mergeMethod = options.mergeMethod === 'merge' ? 'MERGE' : 'SQUASH';
+      const expectedHeadOid =
+        options.expectedHeadSha !== undefined
+          ? validateCommitSha(options.expectedHeadSha)
+          : undefined;
+
+      interface PullNodeIdData {
+        repository?: {
+          pullRequest?: { id: string } | null;
+        } | null;
+      }
+
+      const lookup = await executeGraphql<PullNodeIdData>(
+        PULL_NODE_ID_QUERY,
+        { owner: safeOwner, repo: safeRepo, number: safeNum },
+        { strictErrors: true },
+      );
+
+      const pr = lookup.data.repository?.pullRequest;
+      if (!pr) {
+        throw new GitHubNotFoundError(
+          `Pull request ${safeOwner}/${safeRepo}#${safeNum} not found or inaccessible`,
+        );
+      }
+
+      const ENABLE_MUTATION = `
+        mutation EnablePullRequestAutoMerge(
+          $pullRequestId: ID!
+          $mergeMethod: PullRequestMergeMethod!
+          $expectedHeadOid: GitObjectID
+        ) {
+          enablePullRequestAutoMerge(
+            input: {
+              pullRequestId: $pullRequestId
+              mergeMethod: $mergeMethod
+              expectedHeadOid: $expectedHeadOid
+            }
+          ) {
+            pullRequest {
+              autoMergeRequest {
+                enabledAt
+                mergeMethod
+              }
+            }
+          }
+        }
+      `;
+
+      const DISABLE_MUTATION = `
+        mutation DisablePullRequestAutoMerge($pullRequestId: ID!) {
+          disablePullRequestAutoMerge(input: { pullRequestId: $pullRequestId }) {
+            pullRequest {
+              autoMergeRequest {
+                enabledAt
+                mergeMethod
+              }
+            }
+          }
+        }
+      `;
+
+      interface AutoMergeMutationData {
+        enablePullRequestAutoMerge?: {
+          pullRequest?: {
+            autoMergeRequest?: { enabledAt: string; mergeMethod: string } | null;
+          } | null;
+        } | null;
+        disablePullRequestAutoMerge?: {
+          pullRequest?: {
+            autoMergeRequest?: { enabledAt: string; mergeMethod: string } | null;
+          } | null;
+        } | null;
+      }
+
+      try {
+        const res = await executeGraphql<AutoMergeMutationData>(
+          enabled ? ENABLE_MUTATION : DISABLE_MUTATION,
+          enabled
+            ? {
+                pullRequestId: pr.id,
+                mergeMethod,
+                ...(expectedHeadOid ? { expectedHeadOid } : {}),
+              }
+            : { pullRequestId: pr.id },
+          { allowRetry: false, strictErrors: true },
+        );
+
+        const req = enabled
+          ? res.data.enablePullRequestAutoMerge?.pullRequest?.autoMergeRequest
+          : res.data.disablePullRequestAutoMerge?.pullRequest?.autoMergeRequest;
+
+        return {
+          ok: true,
+          autoMerge: Boolean(req),
+          autoMergeMethod: req?.mergeMethod ?? null,
+        };
+      } catch (error) {
+        if (error instanceof GitHubApiError) {
+          if (/auto.?merge is not allowed/i.test(error.message)) {
+            throw new GitHubApiError(
+              'Auto-merge is not enabled on this repository in GitHub settings.',
+              422,
+            );
+          }
+          if (/clean status|already mergeable/i.test(error.message)) {
+            throw new GitHubApiError(
+              'PR is already ready to merge — use Squash and merge directly.',
+              422,
+            );
+          }
+        }
+        throw error;
+      }
     },
 
     async mergePullRequest(

@@ -19,8 +19,61 @@
             @request-merge="(target, method) => $emit('request-merge', target, method)"
           />
         </div>
+        <div class="auto-merge-row">
+          <span class="auto-merge-label">
+            <template v-if="pr.autoMerge">
+              Auto-merge armed
+              <span v-if="pr.autoMergeMethod" class="mono-num">
+                ({{ pr.autoMergeMethod.toLowerCase() }})
+              </span>
+            </template>
+            <template v-else>Arm auto-merge when checks &amp; reviews pass</template>
+          </span>
+          <div class="auto-merge-controls">
+            <template v-if="pr.autoMerge">
+              <button
+                type="button"
+                class="auto-merge-btn armed"
+                :disabled="autoMergeState.status === 'updating'"
+                @click="$emit('toggle-auto-merge', pr, false, 'squash')"
+              >
+                {{ autoMergeState.status === 'updating' ? 'Disarming...' : 'Disarm auto-merge' }}
+              </button>
+            </template>
+            <template v-else-if="confirmArmAutoMerge">
+              <button
+                type="button"
+                class="auto-merge-btn confirm"
+                :disabled="autoMergeState.status === 'updating'"
+                @click="onConfirmArmAutoMerge"
+              >
+                {{ autoMergeState.status === 'updating' ? 'Arming...' : 'Confirm arm (Squash)' }}
+              </button>
+              <button
+                type="button"
+                class="auto-merge-cancel-btn"
+                :disabled="autoMergeState.status === 'updating'"
+                @click="confirmArmAutoMerge = false"
+              >
+                Cancel
+              </button>
+            </template>
+            <button
+              v-else
+              type="button"
+              class="auto-merge-btn"
+              :disabled="autoMergeState.status === 'updating'"
+              @click="confirmArmAutoMerge = true"
+            >
+              Arm when green
+            </button>
+          </div>
+        </div>
         <p v-if="mergeState.status === 'error'" class="sync-error-note" role="alert">
           {{ mergeState.error }}
+        </p>
+        <p v-if="autoMergeState.status === 'error'" class="sync-error-note" role="alert">
+          {{ autoMergeState.error }}
         </p>
       </div>
 
@@ -835,6 +888,7 @@ import SnoozePicker from '@/components/SnoozePicker.vue';
 import {
   checkSummaryKey,
   IDLE_CHECK_SUMMARY_STATE,
+  IDLE_PR_AUTO_MERGE_STATE,
   IDLE_PR_DRAFT_STATE,
   IDLE_PR_LABELS_STATE,
   IDLE_PR_MERGE_STATE,
@@ -848,6 +902,7 @@ import {
   IDLE_THREAD_ACTION_STATE,
   type CheckSummaryState,
   type InspectorState,
+  type PrAutoMergeState,
   type PrDraftState,
   type PrLabelsState,
   type PrMergeState,
@@ -883,6 +938,7 @@ interface Props {
   resolvedTheme?: ResolvedTheme;
   syncState?: PrSyncState;
   draftState?: PrDraftState;
+  autoMergeState?: PrAutoMergeState;
   mergeState?: PrMergeState;
   repoLabelsState?: RepoLabelsState;
   labelState?: PrLabelsState;
@@ -902,6 +958,7 @@ const props = withDefaults(defineProps<Props>(), {
   resolvedTheme: 'dark',
   syncState: () => IDLE_PR_SYNC_STATE,
   draftState: () => IDLE_PR_DRAFT_STATE,
+  autoMergeState: () => IDLE_PR_AUTO_MERGE_STATE,
   mergeState: () => IDLE_PR_MERGE_STATE,
   repoLabelsState: () => IDLE_REPO_LABELS_STATE,
   labelState: () => IDLE_PR_LABELS_STATE,
@@ -926,6 +983,7 @@ const emit = defineEmits<{
     options?: { isActionsJob?: boolean; force?: boolean },
   ];
   'toggle-draft': [pr: PrView, nextDraft: boolean];
+  'toggle-auto-merge': [pr: PrView, enabled: boolean, method: MergeMethod];
   'request-merge': [pr: PrView, method: MergeMethod];
   'load-labels': [pr: PrView];
   'retry-load-labels': [pr: PrView];
@@ -956,6 +1014,23 @@ const showSyncAction = computed<boolean>(
   () =>
     Boolean(props.pr) && (props.pr?.merge.state === 'behind' || props.syncState.status !== 'idle'),
 );
+
+const confirmArmAutoMerge = ref<boolean>(false);
+
+watch(
+  () => props.pr?.key,
+  () => {
+    confirmArmAutoMerge.value = false;
+  },
+);
+
+function onConfirmArmAutoMerge(): void {
+  if (!props.pr) {
+    return;
+  }
+  confirmArmAutoMerge.value = false;
+  emit('toggle-auto-merge', props.pr, true, 'squash');
+}
 
 const flakyCountByCheck = computed<Map<string, number>>(() => {
   const map = new Map<string, number>();
@@ -2530,5 +2605,62 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   font-size: 0.68rem;
   color: var(--ink-muted);
   align-self: center;
+}
+
+.auto-merge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.6rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.auto-merge-label {
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+}
+
+.auto-merge-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.auto-merge-btn,
+.auto-merge-cancel-btn {
+  min-block-size: 1.75rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 0.35rem;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auto-merge-btn:hover:not(:disabled),
+.auto-merge-cancel-btn:hover:not(:disabled) {
+  background-color: var(--bg-surface-hover);
+}
+
+.auto-merge-btn.confirm {
+  border-color: var(--accent-blue);
+  background-color: var(--accent-blue);
+  color: #ffffff;
+}
+
+.auto-merge-btn.armed {
+  border-color: var(--accent-blue);
+  background-color: var(--accent-blue-bg);
+  color: var(--accent-blue);
+}
+
+.auto-merge-btn:disabled,
+.auto-merge-cancel-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 </style>

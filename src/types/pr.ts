@@ -310,6 +310,12 @@ export interface ToggleDraftResponse {
   isDraft: boolean;
 }
 
+export interface AutoMergeResponse {
+  ok: true;
+  autoMerge: boolean;
+  autoMergeMethod: string | null;
+}
+
 export type MergeMethod = 'squash' | 'merge';
 
 export interface MergePullResponse {

@@ -62,6 +62,13 @@ export type PrDraftEvent =
 
 export const IDLE_PR_DRAFT_STATE: PrDraftState = { status: 'idle' };
 
+export type PrAutoMergeState =
+  | { status: 'idle' }
+  | { status: 'updating'; targetEnabled: boolean }
+  | { status: 'error'; error: string };
+
+export const IDLE_PR_AUTO_MERGE_STATE: PrAutoMergeState = { status: 'idle' };
+
 export type PrMergeState =
   | { status: 'idle' }
   | { status: 'merging'; mergeMethod: MergeMethod }
@@ -412,6 +419,7 @@ export function useDashboardState(
   const announcement = ref<string>('');
   const syncStates = ref<Record<string, PrSyncState>>({});
   const draftStates = ref<Record<string, PrDraftState>>({});
+  const autoMergeStates = ref<Record<string, PrAutoMergeState>>({});
   const mergeStates = ref<Record<string, PrMergeState>>({});
   const repoLabelsStates = ref<Record<string, RepoLabelsState>>({});
   const labelStates = ref<Record<string, PrLabelsState>>({});
@@ -1914,6 +1922,88 @@ export function useDashboardState(
     }
   }
 
+  async function togglePullAutoMerge(
+    pr: PrView,
+    enabled: boolean,
+    mergeMethod: MergeMethod = 'squash',
+  ): Promise<boolean> {
+    const current = autoMergeStates.value[pr.key] ?? IDLE_PR_AUTO_MERGE_STATE;
+    if (current.status === 'updating') {
+      return false;
+    }
+    autoMergeStates.value = {
+      ...autoMergeStates.value,
+      [pr.key]: { status: 'updating', targetEnabled: enabled },
+    };
+    announcement.value = enabled
+      ? `Arming auto-merge for ${pr.key}...`
+      : `Disarming auto-merge for ${pr.key}...`;
+
+    try {
+      const response = await fetchFn(
+        `/api/pull/${encodeURIComponent(pr.owner)}/${encodeURIComponent(pr.repo)}/${pr.number}/auto-merge`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            enabled,
+            mergeMethod,
+            ...(enabled && /^[0-9a-f]{40}$/i.test(pr.headRefOid)
+              ? { expectedHeadSha: pr.headRefOid }
+              : {}),
+          }),
+        },
+      );
+      const data = (await response.json().catch(() => null)) as {
+        autoMerge?: boolean;
+        autoMergeMethod?: string | null;
+        error?: string;
+      } | null;
+
+      if (!response.ok) {
+        const msg = data?.error ?? `Auto-merge update failed (HTTP ${response.status})`;
+        autoMergeStates.value = {
+          ...autoMergeStates.value,
+          [pr.key]: { status: 'error', error: msg },
+        };
+        announcement.value = `Auto-merge failed for ${pr.key}: ${msg}`;
+        return false;
+      }
+
+      const nextEnabled = data?.autoMerge ?? enabled;
+      const nextMethod = data?.autoMergeMethod ?? (nextEnabled ? mergeMethod.toUpperCase() : null);
+
+      if (snapshot.value) {
+        snapshot.value = {
+          ...snapshot.value,
+          pullRequests: snapshot.value.pullRequests.map((item) =>
+            item.key === pr.key
+              ? { ...item, autoMerge: nextEnabled, autoMergeMethod: nextMethod }
+              : item,
+          ),
+        };
+      }
+
+      autoMergeStates.value = {
+        ...autoMergeStates.value,
+        [pr.key]: IDLE_PR_AUTO_MERGE_STATE,
+      };
+      announcement.value = nextEnabled
+        ? `Armed auto-merge on ${pr.key}.`
+        : `Disarmed auto-merge on ${pr.key}.`;
+      detailCache.delete(pr.key);
+      return true;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Auto-merge request failed';
+      autoMergeStates.value = {
+        ...autoMergeStates.value,
+        [pr.key]: { status: 'error', error: msg },
+      };
+      announcement.value = `Auto-merge failed for ${pr.key}: ${msg}`;
+      return false;
+    }
+  }
+
   onMounted(() => {
     void fetchSnapshot(false);
     void loadPresets();
@@ -1959,6 +2049,7 @@ export function useDashboardState(
     inspector,
     syncStates,
     draftStates,
+    autoMergeStates,
     mergeStates,
     repoLabelsStates,
     labelStates,
@@ -1985,6 +2076,7 @@ export function useDashboardState(
     saveFilterPreset,
     deleteFilterPreset,
     togglePullDraft,
+    togglePullAutoMerge,
     mergePullRequest,
     loadRepoLabels,
     updatePullLabels,
