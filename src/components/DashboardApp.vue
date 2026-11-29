@@ -151,6 +151,7 @@
           :snoozed-count="snoozedPullRequests.length"
           :ready-count="readyPullRequests.length"
           :waiting-count="waitingPullRequests.length"
+          :total-open-count="allPullRequests.length"
           :group-by-mission="groupByMission"
           :missions="missions"
           :sync-states="syncStates"
@@ -1971,7 +1972,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  min-block-size: 2.2rem;
+  min-block-size: max(2.2rem, var(--target-size, 2rem));
   padding: 0.3rem 0.45rem;
   border: 0;
   border-right: 1px solid var(--border-subtle);
@@ -2252,7 +2253,9 @@ onUnmounted(() => {
   .dashboard-main {
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0.75rem 0.875rem 1rem;
+    padding: 0.75rem max(0.875rem, env(safe-area-inset-right, 0px))
+      max(1.25rem, env(safe-area-inset-bottom, 0px)) max(0.875rem, env(safe-area-inset-left, 0px));
+    scroll-padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
   }
 
   .dashboard-grid {
@@ -2262,10 +2265,6 @@ onUnmounted(() => {
   }
 
   .app-footer {
-    padding: 0.4rem 0.875rem;
-  }
-
-  .footer-shortcuts-wrap {
     display: none;
   }
 }

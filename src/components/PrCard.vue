@@ -1122,8 +1122,8 @@ const diffWidths = computed(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-block-size: 2rem;
-  min-inline-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
+  min-inline-size: var(--target-size, 2rem);
   padding: 0.2rem 0.45rem;
   border-radius: 0.375rem;
   border: 1px solid var(--border-subtle);
@@ -1193,7 +1193,7 @@ const diffWidths = computed(() => {
   align-items: center;
   gap: 0.45rem;
   inline-size: 100%;
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.35rem 0.55rem;
   border: 0;
   border-radius: 0.35rem;
@@ -1460,8 +1460,8 @@ const diffWidths = computed(() => {
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  min-block-size: 2rem;
-  min-inline-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
+  min-inline-size: var(--target-size, 2rem);
   padding: 0.25rem 0.6rem;
   border-radius: 0.375rem;
   border: 1px solid var(--accent-amber);
@@ -1494,8 +1494,8 @@ const diffWidths = computed(() => {
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  min-block-size: 2rem;
-  min-inline-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
+  min-inline-size: var(--target-size, 2rem);
   padding: 0.25rem 0.6rem;
   border-radius: 0.375rem;
   border: 1px solid var(--accent-blue);
@@ -1538,8 +1538,8 @@ const diffWidths = computed(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-block-size: 2rem;
-  min-inline-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
+  min-inline-size: var(--target-size, 2rem);
   border-radius: 0.375rem;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface-muted);
@@ -1551,5 +1551,24 @@ const diffWidths = computed(() => {
 .external-link:hover {
   color: var(--ink-primary);
   border-color: var(--border-strong);
+}
+
+@media (pointer: coarse) {
+  .pr-select-wrap {
+    min-inline-size: var(--target-size, 2.75rem);
+    min-block-size: var(--target-size, 2.75rem);
+    justify-content: center;
+    padding: 0.35rem 0 0 0.25rem;
+  }
+
+  .pr-select-checkbox {
+    inline-size: 1.1rem;
+    block-size: 1.1rem;
+    opacity: 0.65;
+  }
+
+  .menu-hint {
+    display: none;
+  }
 }
 </style>

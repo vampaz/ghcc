@@ -144,7 +144,8 @@ const readyForDraftCount = computed<number>(() => props.selectedPulls.length - d
   flex: 0 0 auto;
   border-top: 1px solid var(--accent-blue);
   background-color: color-mix(in srgb, var(--accent-blue-bg) 55%, var(--bg-surface));
-  padding: 0.5rem 1.25rem;
+  padding: 0.5rem max(1.25rem, env(safe-area-inset-right, 0px))
+    max(0.5rem, env(safe-area-inset-bottom, 0px)) max(1.25rem, env(safe-area-inset-left, 0px));
 }
 
 .bulk-bar-inner {
@@ -193,7 +194,7 @@ const readyForDraftCount = computed<number>(() => props.selectedPulls.length - d
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  min-block-size: 1.85rem;
+  min-block-size: var(--target-size, 1.85rem);
   padding: 0.2rem 0.6rem;
   border-radius: 0.375rem;
   border: 1px solid var(--border-strong);

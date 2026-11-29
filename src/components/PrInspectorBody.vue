@@ -3038,7 +3038,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  min-block-size: 2.15rem;
+  min-block-size: max(2.15rem, var(--target-size, 2rem));
   padding: 0.35rem 0.65rem;
   border: 0;
   background: transparent;

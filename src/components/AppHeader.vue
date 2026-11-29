@@ -746,7 +746,7 @@ function onMobileOpenPalette(): void {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  min-height: 2rem;
+  min-height: var(--target-size, 2rem);
   padding: 0.25rem 0.625rem;
   border-radius: 0.375rem;
   border: 1px solid var(--border-strong);
@@ -999,7 +999,9 @@ function onMobileOpenPalette(): void {
 @media (max-width: 639px) {
   .app-header {
     flex-wrap: nowrap;
-    padding: 0.5rem 0.75rem;
+    padding: max(0.5rem, env(safe-area-inset-top, 0px))
+      max(0.75rem, env(safe-area-inset-right, 0px)) 0.5rem
+      max(0.75rem, env(safe-area-inset-left, 0px));
     gap: 0.45rem;
   }
 

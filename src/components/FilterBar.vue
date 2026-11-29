@@ -321,7 +321,7 @@ defineExpose({ focusSearch });
 }
 
 .seg-btn {
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.25rem 0.7rem;
   border: 0;
   border-right: 1px solid var(--border-subtle);
@@ -347,7 +347,7 @@ defineExpose({ focusSearch });
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.25rem 0.65rem;
   border-radius: 0.4rem;
   border: 1px solid var(--border-strong);
@@ -461,7 +461,7 @@ defineExpose({ focusSearch });
 .search-input,
 .filter-chip,
 .clear-btn {
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.25rem 0.625rem;
   border-radius: 0.4rem;
   border: 1px solid var(--border-strong);
@@ -514,7 +514,7 @@ defineExpose({ focusSearch });
   display: inline-flex;
   align-items: center;
   gap: 0.32rem;
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.25rem 0.65rem;
   border-radius: 0.4rem;
   border: 1px solid var(--border-strong);
@@ -547,7 +547,7 @@ defineExpose({ focusSearch });
   display: none;
   align-items: center;
   gap: 0.35rem;
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.25rem 0.65rem;
   border-radius: 0.4rem;
   border: 1px solid var(--border-strong);

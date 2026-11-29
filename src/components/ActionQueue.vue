@@ -3,6 +3,9 @@
     <div class="section-head">
       <h1 id="action-queue" tabindex="-1" class="section-title">{{ headingLabel }}</h1>
       <span class="section-count mono-num">{{ pullRequests.length }}</span>
+      <span v-if="totalOpenCount > 0" class="mobile-total-summary mono-num">
+        {{ pullRequests.length }} shown · {{ totalOpenCount }} open
+      </span>
     </div>
 
     <div class="queue-scroll app-scroll">
@@ -316,6 +319,7 @@ interface Props {
   snoozedCount?: number;
   readyCount?: number;
   waitingCount?: number;
+  totalOpenCount?: number;
   groupByMission?: boolean;
   missions?: SnapshotMission[];
   syncStates?: Record<string, PrSyncState>;
@@ -339,6 +343,7 @@ const props = withDefaults(defineProps<Props>(), {
   snoozedCount: 0,
   readyCount: 0,
   waitingCount: 0,
+  totalOpenCount: 0,
   groupByMission: false,
   missions: () => [],
   syncStates: () => ({}),
@@ -520,6 +525,20 @@ const emptyHint = computed<string>(() => {
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--ink-muted);
+}
+
+.mobile-total-summary {
+  display: none;
+  margin-inline-start: auto;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .mobile-total-summary {
+    display: inline;
+  }
 }
 
 .card-list {

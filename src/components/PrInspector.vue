@@ -514,7 +514,7 @@ watch(
   align-items: center;
   justify-content: center;
   gap: 0.3rem;
-  min-height: 2rem;
+  min-height: var(--target-size, 2rem);
   padding: 0.25rem 0.65rem;
   border-radius: 0.375rem;
   border: 1px solid var(--border-strong);
