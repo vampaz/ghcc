@@ -91,6 +91,7 @@
               :rerun-state="rerunStates[pr.key]"
               :triage-state="triageStates[pr.key]"
               :shared-ci-checks="sharedCiByKey[pr.key]"
+              :recent-change-label="recentChangeByKey[pr.key]"
               @select="$emit('select', $event)"
               @toggle-check="(target, shiftKey) => $emit('toggle-check', target, shiftKey)"
               @sync="$emit('sync', $event)"
@@ -133,6 +134,7 @@
               :rerun-state="rerunStates[pr.key]"
               :triage-state="triageStates[pr.key]"
               :shared-ci-checks="sharedCiByKey[pr.key]"
+              :recent-change-label="recentChangeByKey[pr.key]"
               @select="$emit('select', $event)"
               @toggle-check="(target, shiftKey) => $emit('toggle-check', target, shiftKey)"
               @sync="$emit('sync', $event)"
@@ -171,6 +173,7 @@
           :rerun-state="rerunStates[pr.key]"
           :triage-state="triageStates[pr.key]"
           :shared-ci-checks="sharedCiByKey[pr.key]"
+          :recent-change-label="recentChangeByKey[pr.key]"
           @select="$emit('select', $event)"
           @toggle-check="(target, shiftKey) => $emit('toggle-check', target, shiftKey)"
           @sync="$emit('sync', $event)"
@@ -232,6 +235,7 @@ interface Props {
   rerunStates?: Record<string, PrRerunState>;
   triageStates?: Record<string, PrTriageState>;
   sharedCiByKey?: Record<string, string[]>;
+  recentChangeByKey?: Record<string, string>;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -251,6 +255,7 @@ const props = withDefaults(defineProps<Props>(), {
   rerunStates: () => ({}),
   triageStates: () => ({}),
   sharedCiByKey: () => ({}),
+  recentChangeByKey: () => ({}),
 });
 
 defineEmits<{

@@ -80,6 +80,24 @@
       </div>
 
       <button
+        v-if="notificationMode !== 'unsupported'"
+        type="button"
+        class="header-btn alerts-btn"
+        :class="{ active: notificationMode === 'on' }"
+        :aria-pressed="notificationMode === 'on' ? 'true' : 'false'"
+        :aria-label="notificationButtonLabel"
+        :title="notificationButtonTitle"
+        :disabled="notificationMode === 'denied'"
+        @click="$emit('toggleNotifications')"
+      >
+        <CarbonIcon
+          :name="notificationMode === 'on' ? 'checkmark-filled' : 'warning-alt'"
+          :size="14"
+        />
+        <span class="btn-label">{{ notificationMode === 'on' ? 'Alerts on' : 'Alerts' }}</span>
+      </button>
+
+      <button
         type="button"
         class="header-btn palette-trigger-btn"
         aria-label="Open command palette"
@@ -125,6 +143,7 @@
 import { computed } from 'vue';
 import CarbonIcon from '@/components/CarbonIcon.vue';
 import type { ClientUiState } from '@/composables/use-dashboard-state';
+import type { NotificationMode } from '@/composables/use-notifications';
 import type { ResolvedTheme } from '@/composables/use-theme';
 import type { RateLimitBucket, SnapshotState } from '@/types/pr';
 import { formatRelativeAge, formatResetCountdown } from '@/utils/format';
@@ -140,6 +159,7 @@ interface Props {
   serverState?: SnapshotState;
   pollIntervalMs: number;
   resolvedTheme: ResolvedTheme;
+  notificationMode?: NotificationMode;
   rateLimit?: {
     graphql: RateLimitBucket | null;
     core: RateLimitBucket | null;
@@ -152,6 +172,7 @@ const props = withDefaults(defineProps<Props>(), {
   nextRefreshAtMs: null,
   recentlyUpdated: false,
   serverState: undefined,
+  notificationMode: 'unsupported',
   rateLimit: undefined,
 });
 
@@ -160,7 +181,28 @@ const emit = defineEmits<{
   toggleTheme: [];
   updatePollInterval: [ms: number];
   openPalette: [];
+  toggleNotifications: [];
 }>();
+
+const notificationButtonLabel = computed<string>(() => {
+  if (props.notificationMode === 'on') {
+    return 'Disable desktop notifications';
+  }
+  if (props.notificationMode === 'denied') {
+    return 'Desktop notifications blocked in browser settings';
+  }
+  return 'Enable desktop notifications';
+});
+
+const notificationButtonTitle = computed<string>(() => {
+  if (props.notificationMode === 'on') {
+    return 'Desktop notifications enabled for PR state changes';
+  }
+  if (props.notificationMode === 'denied') {
+    return 'Notifications blocked by browser permission settings';
+  }
+  return 'Notify on newly ready, approved, failing, or conflicted PRs';
+});
 
 const statusTone = computed<'ok' | 'warn' | 'err'>(() => {
   if (
@@ -444,6 +486,17 @@ function onRefreshClick(): void {
 .header-btn[aria-disabled='true'] {
   opacity: 0.6;
   cursor: wait;
+}
+
+.alerts-btn.active {
+  border-color: var(--accent-emerald);
+  background-color: var(--accent-emerald-bg);
+  color: var(--accent-emerald);
+}
+
+.alerts-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .header-kbd {

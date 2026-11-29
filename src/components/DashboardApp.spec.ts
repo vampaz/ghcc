@@ -2877,4 +2877,71 @@ describe('DashboardApp', () => {
 
     wrapper.unmount();
   });
+
+  it('tracks what just changed across consecutive snapshots and clears cleanly', async () => {
+    const snap1 = makeSnapshot({ fetchedAt: '2026-11-29T10:00:00Z' });
+    const snap2 = makeSnapshot({
+      fetchedAt: '2026-11-29T10:01:00Z',
+      pullRequests: snap1.pullRequests.map((pr) =>
+        pr.key === 'acme/core-api#101'
+          ? {
+              ...pr,
+              bucket: 'ready',
+              blockers: [],
+              ci: { state: 'passing', passing: 3, failing: [], pending: 0, hiddenCount: 0 },
+              review: {
+                decision: 'approved',
+                approvals: ['ana'],
+                changesRequested: [],
+                pending: [],
+              },
+              merge: { state: 'clean', source: 'fresh' },
+            }
+          : pr,
+      ),
+    });
+
+    let call = 0;
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/presets') {
+        return new Response(JSON.stringify({ presets: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/refresh') {
+        call++;
+        return new Response(JSON.stringify(snap2), {
+          status: 200,
+          headers: { 'content-type': 'application/json', etag: '"diff-2"' },
+        });
+      }
+      call++;
+      return new Response(JSON.stringify(call === 1 ? snap1 : snap2), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: `"diff-${call}"` },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.find('.recent-changes-strip').exists()).toBe(false);
+
+    // Force refresh receives updated snapshot -> surfaces "What just changed"
+    await wrapper.find('.refresh-btn').trigger('click');
+    await flushPromises();
+
+    const strip = wrapper.find('.recent-changes-strip');
+    expect(strip.exists()).toBe(true);
+    expect(strip.text()).toContain('What just changed');
+    expect(strip.text()).toContain('acme/core-api#101 is now ready to merge');
+
+    await strip.find('.changes-clear-btn').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.recent-changes-strip').exists()).toBe(false);
+
+    wrapper.unmount();
+  });
 });

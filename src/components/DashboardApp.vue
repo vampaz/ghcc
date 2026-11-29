@@ -13,11 +13,13 @@
       :server-state="snapshot?.state"
       :poll-interval-ms="pollIntervalMs"
       :resolved-theme="resolvedTheme"
+      :notification-mode="notificationMode"
       :rate-limit="snapshot?.rateLimit"
       @refresh="fetchSnapshot(true)"
       @toggle-theme="toggleTheme"
       @update-poll-interval="setPollIntervalMs"
       @open-palette="openPalette"
+      @toggle-notifications="toggleNotifications"
     />
 
     <WarningStrip
@@ -79,6 +81,12 @@
           @delete-preset="onDeletePreset"
           @clear="resetFilters"
         />
+
+        <RecentChangesStrip
+          :events="recentChanges"
+          @select-pr-key="onSelectPrByKey"
+          @clear="clearRecentChanges"
+        />
       </div>
 
       <div class="dashboard-grid" :class="{ 'single-column': !showWaitingRail }">
@@ -105,6 +113,7 @@
           :rerun-states="rerunStates"
           :triage-states="triageStates"
           :shared-ci-by-key="sharedCiByKey"
+          :recent-change-by-key="recentChangeByKey"
           @select="onSelectPr"
           @toggle-check="onToggleCheck"
           @sync="syncPullRequest"
@@ -415,9 +424,11 @@ import MergeConfirmDialog from '@/components/MergeConfirmDialog.vue';
 import MermaidFullscreenDialog from '@/components/MermaidFullscreenDialog.vue';
 import PrInspector from '@/components/PrInspector.vue';
 import ReadyPanel from '@/components/ReadyPanel.vue';
+import RecentChangesStrip from '@/components/RecentChangesStrip.vue';
 import WaitingPanel from '@/components/WaitingPanel.vue';
 import WarningStrip from '@/components/WarningStrip.vue';
 import { useDashboardState } from '@/composables/use-dashboard-state';
+import { useNotifications } from '@/composables/use-notifications';
 import { useTheme } from '@/composables/use-theme';
 import {
   type BucketFilter,
@@ -442,6 +453,12 @@ import {
   presetFiltersToDashboardFilters,
 } from '@/utils/presets';
 import { isPrReadyToMerge } from '@/utils/ready-to-merge';
+import {
+  diffSnapshots,
+  mergeRecentChanges,
+  type SnapshotChangeEvent,
+  type SnapshotChangeKind,
+} from '@/utils/snapshot-diff';
 import { isPrPinned, isPrSnoozed } from '@/utils/triage';
 
 type MergeConfirmState =
@@ -556,6 +573,60 @@ async function onConfirmMerge(pr: PrView, mergeMethod: MergeMethod): Promise<voi
 }
 
 const { resolvedTheme, toggleTheme } = useTheme();
+const { notificationMode, toggleNotifications, notifyEvents } = useNotifications();
+const recentChanges = ref<SnapshotChangeEvent[]>([]);
+let previousDiffPulls: PrView[] | null = null;
+let previousDiffFetchedAt = '';
+
+watch(snapshot, (next) => {
+  if (!next) {
+    return;
+  }
+  if (previousDiffPulls && next.fetchedAt !== previousDiffFetchedAt) {
+    const detected = diffSnapshots(previousDiffPulls, next.pullRequests, next.fetchedAt);
+    if (detected.length > 0) {
+      recentChanges.value = mergeRecentChanges(recentChanges.value, detected);
+      notifyEvents(detected, onSelectPrByKey);
+    }
+  }
+  previousDiffPulls = next.pullRequests;
+  previousDiffFetchedAt = next.fetchedAt;
+});
+
+function clearRecentChanges(): void {
+  recentChanges.value = [];
+}
+
+function compactChangeLabel(kind: SnapshotChangeKind): string {
+  switch (kind) {
+    case 'ready':
+      return 'now ready';
+    case 'ci-green':
+      return 'CI green';
+    case 'ci-red':
+      return 'CI failed';
+    case 'approved':
+      return 'approved';
+    case 'changes-requested':
+      return 'changes req';
+    case 'conflicted':
+      return 'conflicted';
+    case 'review-requested':
+      return 'new review';
+    case 'closed':
+      return 'closed';
+  }
+}
+
+const recentChangeByKey = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {};
+  for (const evt of recentChanges.value) {
+    if (!map[evt.prKey] && evt.kind !== 'closed') {
+      map[evt.prKey] = compactChangeLabel(evt.kind);
+    }
+  }
+  return map;
+});
 const {
   view,
   bucket,
@@ -1203,6 +1274,21 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
         groupByMission.value = !groupByMission.value;
       },
     },
+    ...(notificationMode.value !== 'unsupported' && notificationMode.value !== 'denied'
+      ? [
+          {
+            id: 'app:notifications',
+            category: 'App' as const,
+            title:
+              notificationMode.value === 'on'
+                ? 'Disable desktop notifications'
+                : 'Enable desktop notifications',
+            run: () => {
+              void toggleNotifications();
+            },
+          },
+        ]
+      : []),
     {
       id: 'app:reset-filters',
       category: 'App',
