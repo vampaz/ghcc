@@ -10,27 +10,57 @@
         <span>by @{{ pr.author }}</span>
       </div>
 
-      <div v-if="!pr.isDraft" class="draft-callout">
-        <div class="draft-callout-row">
-          <span class="draft-callout-label">Merge pull request</span>
+      <div class="inspector-action-bar">
+        <div class="inspector-action-row">
           <MergeControl
+            v-if="!pr.isDraft"
+            compact
             :pr="pr"
             :merge-state="mergeState"
             @request-merge="(target, method) => $emit('request-merge', target, method)"
           />
-        </div>
-        <div class="auto-merge-row">
-          <span class="auto-merge-label">
+
+          <button
+            v-if="showSyncAction"
+            type="button"
+            class="sync-action-btn"
+            :class="{
+              synced: syncState.status === 'synced',
+              syncing: syncState.status === 'syncing',
+            }"
+            :aria-disabled="isSyncBusy ? 'true' : undefined"
+            :aria-label="syncAriaLabel"
+            :title="`Merges ${pr.baseRefName} into ${pr.headRefName}`"
+            @click="onSyncClick"
+          >
+            <progress
+              v-if="syncState.status === 'syncing'"
+              class="loading-spinner"
+              aria-label="Syncing branch"
+            ></progress>
+            <CarbonIcon
+              v-else
+              :name="syncState.status === 'synced' ? 'checkmark' : 'renew'"
+              :size="14"
+            />
+            <span>{{ syncButtonText }}</span>
+          </button>
+
+          <DraftToggle
+            compact
+            :pr-key="pr.key"
+            :is-draft="pr.isDraft"
+            :draft-state="draftState"
+            @toggle="$emit('toggle-draft', pr, $event)"
+          />
+
+          <div v-if="!pr.isDraft" class="auto-merge-controls">
             <template v-if="pr.autoMerge">
-              Auto-merge armed
-              <span v-if="pr.autoMergeMethod" class="mono-num">
-                ({{ pr.autoMergeMethod.toLowerCase() }})
+              <span class="auto-merge-pill">
+                Auto-merge armed<template v-if="pr.autoMergeMethod">
+                  ({{ pr.autoMergeMethod.toLowerCase() }})</template
+                >
               </span>
-            </template>
-            <template v-else>Arm auto-merge when checks &amp; reviews pass</template>
-          </span>
-          <div class="auto-merge-controls">
-            <template v-if="pr.autoMerge">
               <button
                 type="button"
                 class="auto-merge-btn armed"
@@ -63,68 +93,15 @@
               type="button"
               class="auto-merge-btn"
               :disabled="autoMergeState.status === 'updating'"
+              title="Arm auto-merge when checks and reviews pass"
               @click="confirmArmAutoMerge = true"
             >
               Arm when green
             </button>
           </div>
         </div>
-        <p v-if="mergeState.status === 'error'" class="sync-error-note" role="alert">
-          {{ mergeState.error }}
-        </p>
-        <p v-if="autoMergeState.status === 'error'" class="sync-error-note" role="alert">
-          {{ autoMergeState.error }}
-        </p>
-      </div>
 
-      <div class="draft-callout">
-        <div class="draft-callout-row">
-          <span class="draft-callout-label">Pull request status</span>
-          <DraftToggle
-            :pr-key="pr.key"
-            :is-draft="pr.isDraft"
-            :draft-state="draftState"
-            @toggle="$emit('toggle-draft', pr, $event)"
-          />
-        </div>
-        <p v-if="draftState.status === 'error'" class="sync-error-note" role="alert">
-          {{ draftState.error }}
-        </p>
-      </div>
-
-      <div class="draft-callout">
-        <div class="draft-callout-row">
-          <span class="draft-callout-label">Labels</span>
-          <LabelPicker
-            :pr="pr"
-            :repo-labels-state="repoLabelsState"
-            :label-state="labelState"
-            @load-labels="$emit('load-labels', $event)"
-            @retry-load="$emit('retry-load-labels', $event)"
-            @update-labels="(target, labels) => $emit('update-labels', target, labels)"
-          />
-        </div>
-        <div v-if="pr.labels.length > 0" class="inspector-labels-list">
-          <span
-            v-for="label in pr.labels"
-            :key="label.name"
-            class="pr-label-pill"
-            :style="{ '--label-color': `#${label.color}` }"
-            :title="label.description ?? label.name"
-          >
-            <span class="pr-label-dot" aria-hidden="true"></span>
-            <span>{{ label.name }}</span>
-          </span>
-        </div>
-        <p v-else class="empty-note">No labels applied.</p>
-        <p v-if="labelState.status === 'error'" class="sync-error-note" role="alert">
-          {{ labelState.error }}
-        </p>
-      </div>
-
-      <div class="draft-callout">
-        <div class="draft-callout-row">
-          <span class="draft-callout-label">Focus</span>
+        <div class="inspector-action-row secondary">
           <div class="inspector-triage-actions">
             <button
               type="button"
@@ -144,129 +121,53 @@
               @snooze="(target, condition) => $emit('snooze', target, condition)"
               @unsnooze="$emit('unsnooze', $event)"
             />
+            <LabelPicker
+              :pr="pr"
+              :repo-labels-state="repoLabelsState"
+              :label-state="labelState"
+              @load-labels="$emit('load-labels', $event)"
+              @retry-load="$emit('retry-load-labels', $event)"
+              @update-labels="(target, labels) => $emit('update-labels', target, labels)"
+            />
+          </div>
+
+          <div v-if="pr.labels.length > 0" class="inspector-labels-list">
+            <span
+              v-for="label in pr.labels"
+              :key="label.name"
+              class="pr-label-pill"
+              :style="{ '--label-color': `#${label.color}` }"
+              :title="label.description ?? label.name"
+            >
+              <span class="pr-label-dot" aria-hidden="true"></span>
+              <span>{{ label.name }}</span>
+            </span>
           </div>
         </div>
+
         <p v-if="isPrSnoozed(pr)" class="empty-note">
           {{ formatSnoozeBadge(pr.triage?.snoozeCondition, nowMs) }}
+        </p>
+        <p v-if="mergeState.status === 'error'" class="sync-error-note" role="alert">
+          {{ mergeState.error }}
+        </p>
+        <p v-if="autoMergeState.status === 'error'" class="sync-error-note" role="alert">
+          {{ autoMergeState.error }}
+        </p>
+        <p v-if="draftState.status === 'error'" class="sync-error-note" role="alert">
+          {{ draftState.error }}
+        </p>
+        <p v-if="labelState.status === 'error'" class="sync-error-note" role="alert">
+          {{ labelState.error }}
         </p>
         <p v-if="triageState.status === 'error'" class="sync-error-note" role="alert">
           {{ triageState.error }}
         </p>
-      </div>
-
-      <div v-if="showSyncAction" class="sync-callout">
-        <div class="sync-callout-row">
-          <button
-            type="button"
-            class="sync-action-btn"
-            :class="{
-              synced: syncState.status === 'synced',
-              syncing: syncState.status === 'syncing',
-            }"
-            :aria-disabled="isSyncBusy ? 'true' : undefined"
-            :aria-label="syncAriaLabel"
-            @click="onSyncClick"
-          >
-            <progress
-              v-if="syncState.status === 'syncing'"
-              class="loading-spinner"
-              aria-label="Syncing branch"
-            ></progress>
-            <CarbonIcon
-              v-else
-              :name="syncState.status === 'synced' ? 'checkmark' : 'renew'"
-              :size="14"
-            />
-            <span>{{ syncButtonText }}</span>
-          </button>
-          <span class="sync-hint">Merges {{ pr.baseRefName }} into {{ pr.headRefName }}</span>
-        </div>
         <p v-if="syncState.status === 'error'" class="sync-error-note" role="alert">
           {{ syncState.error }}
         </p>
       </div>
     </div>
-
-    <section
-      v-if="pr?.mission && missionSiblings.length > 1"
-      class="detail-section mission-detail-section"
-      aria-label="Mission and related pull requests"
-    >
-      <div class="detail-heading-row">
-        <h2 class="detail-heading">
-          Mission · {{ pr.mission.label }}
-          <span class="mono-num detail-count">
-            {{ pr.mission.mergeOrder ?? 1 }}/{{ pr.mission.mergeTotal ?? missionSiblings.length }}
-          </span>
-        </h2>
-      </div>
-      <ul role="list" class="mission-sibling-list">
-        <li
-          v-for="sibling in missionSiblings"
-          :key="sibling.key"
-          class="mission-sibling-row"
-          :class="{ current: sibling.key === pr.key }"
-        >
-          <button
-            type="button"
-            class="mission-sibling-btn"
-            :aria-current="sibling.key === pr.key ? 'true' : undefined"
-            @click="$emit('select-pr', sibling)"
-          >
-            <span class="mission-step mono-num">{{ sibling.mission?.mergeOrder ?? '·' }}</span>
-            <span class="mission-sibling-copy">
-              <span class="mission-sibling-key mono-num">{{ sibling.key }}</span>
-              <span class="mission-sibling-title">{{ sibling.title }}</span>
-            </span>
-            <span class="mission-sibling-status" :data-bucket="sibling.bucket">
-              {{
-                sibling.bucket === 'ready'
-                  ? 'ready'
-                  : sibling.ci.state === 'failing'
-                    ? 'CI fail'
-                    : sibling.bucket
-              }}
-            </span>
-          </button>
-        </li>
-      </ul>
-    </section>
-
-    <section
-      v-if="pr?.overlaps && pr.overlaps.length > 0"
-      class="detail-section overlap-detail-section"
-      aria-label="Blast radius file overlaps"
-    >
-      <div class="detail-heading-row">
-        <h2 class="detail-heading">
-          Blast Radius · File Overlaps
-          <span class="mono-num detail-count">{{ pr.overlaps.length }}</span>
-        </h2>
-      </div>
-      <ul role="list" class="overlap-list">
-        <li v-for="item in pr.overlaps" :key="item.prKey" class="overlap-card">
-          <button
-            type="button"
-            class="overlap-head-btn"
-            @click="$emit('select-pr-key', item.prKey)"
-          >
-            <span class="overlap-pr-key mono-num">#{{ item.number }}</span>
-            <span class="overlap-pr-title">{{ item.title }}</span>
-            <span class="overlap-count mono-num">
-              {{ item.sharedCount }} {{ item.sharedCount === 1 ? 'file' : 'files' }}
-            </span>
-          </button>
-          <div class="overlap-paths">
-            <code v-for="path in item.sharedFiles" :key="path" class="overlap-path">{{
-              path
-            }}</code>
-            <span v-if="item.sharedCount > item.sharedFiles.length" class="overlap-more mono-num">
-              +{{ item.sharedCount - item.sharedFiles.length }} more
-            </span>
-          </div>
-        </li>
-      </ul>
-    </section>
 
     <div v-if="inspector.status === 'loading'" class="state-box">
       Loading checks, reviewers, and timeline...
@@ -277,603 +178,810 @@
       <button v-if="pr" type="button" class="retry-btn" @click="$emit('retry', pr)">Retry</button>
     </div>
 
-    <template v-else-if="inspector.status === 'open'">
-      <section class="detail-section" :aria-labelledby="descriptionHeadingId">
-        <h2 :id="descriptionHeadingId" class="detail-heading">Description</h2>
-        <PrMarkdownBody
-          v-if="inspector.detail.bodyHtml"
-          :html="inspector.detail.bodyHtml"
-          :pr-url="pr?.url ?? inspector.detail.url"
-          :pr-key="pr?.key ?? inspector.detail.key"
-          :resolved-theme="resolvedTheme"
-          @open-mermaid="$emit('open-mermaid', $event)"
-        />
-        <p v-else-if="inspector.detail.bodyExcerpt" class="body-excerpt">
-          {{ inspector.detail.bodyExcerpt }}
-        </p>
-        <p v-else class="empty-note">No description provided.</p>
-      </section>
+    <div v-else-if="inspector.status === 'open'" class="inspector-tabs">
+      <div
+        ref="tablistRef"
+        class="inspector-tablist"
+        focusgroup="tablist nomemory"
+        :role="supportsFocusgroup ? undefined : 'tablist'"
+        aria-label="Pull request sections"
+        @keydown="onTablistKeydown"
+      >
+        <button
+          v-for="tab in inspectorTabs"
+          :key="tab.id"
+          :id="tabId(tab.id)"
+          type="button"
+          class="inspector-tab"
+          :role="supportsFocusgroup ? undefined : 'tab'"
+          :aria-selected="activeTab === tab.id ? 'true' : 'false'"
+          :tabindex="supportsFocusgroup ? undefined : activeTab === tab.id ? 0 : -1"
+          :focusgroupstart="activeTab === tab.id ? '' : undefined"
+          @click="selectTab(tab.id)"
+        >
+          <span>{{ tab.label }}</span>
+          <span v-if="tab.badge" class="inspector-tab-badge mono-num" :data-tone="tab.tone">
+            {{ tab.badge }}
+          </span>
+        </button>
+      </div>
 
-      <section class="detail-section" :aria-labelledby="checksHeadingId">
-        <div class="detail-heading-row">
-          <h2 :id="checksHeadingId" class="detail-heading">
-            Checks
-            <span class="mono-num detail-count">
-              {{ inspector.detail.checks.length }}
-              <template v-if="inspector.detail.checksTotalCount > inspector.detail.checks.length">
-                / {{ inspector.detail.checksTotalCount }}
-              </template>
-            </span>
-          </h2>
-          <div class="detail-heading-actions">
-            <button
-              v-if="showRerunAllAction"
-              type="button"
-              class="checks-rerun-btn"
-              :class="{
-                queued: isRerunAllQueued,
-                rerunning: isRerunAllPending,
-              }"
-              :aria-disabled="isRerunAllBusy ? 'true' : undefined"
-              :aria-label="rerunAllAriaLabel"
-              @click="onRerunAllClick"
+      <div class="inspector-panels">
+        <div
+          role="tabpanel"
+          :aria-labelledby="tabId('overview')"
+          :hidden="activeTab !== 'overview' ? 'until-found' : undefined"
+          class="inspector-tabpanel"
+          @beforematch="selectTab('overview')"
+        >
+          <div class="inspector-tabpanel-inner">
+            <section
+              v-if="pr?.mission && missionSiblings.length > 1"
+              class="detail-section mission-detail-section"
+              aria-label="Mission and related pull requests"
             >
-              <progress
-                v-if="isRerunAllPending"
-                class="loading-spinner"
-                aria-label="Re-running failed checks"
-              ></progress>
-              <CarbonIcon v-else :name="isRerunAllQueued ? 'checkmark' : 'renew'" :size="12" />
-              <span>{{ rerunAllButtonText }}</span>
-            </button>
-            <button
-              v-if="checkGroups.length > 1"
-              type="button"
-              class="checks-toggle-all-btn"
-              :aria-expanded="allGroupsExpanded ? 'true' : 'false'"
-              @click="toggleAllCheckGroups"
+              <div class="detail-heading-row">
+                <h2 class="detail-heading">
+                  Mission · {{ pr.mission.label }}
+                  <span class="mono-num detail-count">
+                    {{ pr.mission.mergeOrder ?? 1 }}/{{
+                      pr.mission.mergeTotal ?? missionSiblings.length
+                    }}
+                  </span>
+                </h2>
+              </div>
+              <ul role="list" class="mission-sibling-list">
+                <li
+                  v-for="sibling in missionSiblings"
+                  :key="sibling.key"
+                  class="mission-sibling-row"
+                  :class="{ current: sibling.key === pr.key }"
+                >
+                  <button
+                    type="button"
+                    class="mission-sibling-btn"
+                    :aria-current="sibling.key === pr.key ? 'true' : undefined"
+                    @click="$emit('select-pr', sibling)"
+                  >
+                    <span class="mission-step mono-num">{{
+                      sibling.mission?.mergeOrder ?? '·'
+                    }}</span>
+                    <span class="mission-sibling-copy">
+                      <span class="mission-sibling-key mono-num">{{ sibling.key }}</span>
+                      <span class="mission-sibling-title">{{ sibling.title }}</span>
+                    </span>
+                    <span class="mission-sibling-status" :data-bucket="sibling.bucket">
+                      {{
+                        sibling.bucket === 'ready'
+                          ? 'ready'
+                          : sibling.ci.state === 'failing'
+                            ? 'CI fail'
+                            : sibling.bucket
+                      }}
+                    </span>
+                  </button>
+                </li>
+              </ul>
+            </section>
+
+            <section
+              v-if="pr?.overlaps && pr.overlaps.length > 0"
+              class="detail-section overlap-detail-section"
+              aria-label="Blast radius file overlaps"
             >
-              {{ allGroupsExpanded ? 'Collapse all' : 'Expand all' }}
-            </button>
+              <div class="detail-heading-row">
+                <h2 class="detail-heading">
+                  Blast Radius · File Overlaps
+                  <span class="mono-num detail-count">{{ pr.overlaps.length }}</span>
+                </h2>
+              </div>
+              <ul role="list" class="overlap-list">
+                <li v-for="item in pr.overlaps" :key="item.prKey" class="overlap-card">
+                  <button
+                    type="button"
+                    class="overlap-head-btn"
+                    @click="$emit('select-pr-key', item.prKey)"
+                  >
+                    <span class="overlap-pr-key mono-num">#{{ item.number }}</span>
+                    <span class="overlap-pr-title">{{ item.title }}</span>
+                    <span class="overlap-count mono-num">
+                      {{ item.sharedCount }} {{ item.sharedCount === 1 ? 'file' : 'files' }}
+                    </span>
+                  </button>
+                  <div class="overlap-paths">
+                    <code v-for="path in item.sharedFiles" :key="path" class="overlap-path">{{
+                      path
+                    }}</code>
+                    <span
+                      v-if="item.sharedCount > item.sharedFiles.length"
+                      class="overlap-more mono-num"
+                    >
+                      +{{ item.sharedCount - item.sharedFiles.length }} more
+                    </span>
+                  </div>
+                </li>
+              </ul>
+            </section>
+
+            <section class="detail-section" :aria-labelledby="descriptionHeadingId">
+              <h2 :id="descriptionHeadingId" class="detail-heading">Description</h2>
+              <PrMarkdownBody
+                v-if="inspector.detail.bodyHtml"
+                :html="inspector.detail.bodyHtml"
+                :pr-url="pr?.url ?? inspector.detail.url"
+                :pr-key="pr?.key ?? inspector.detail.key"
+                :resolved-theme="resolvedTheme"
+                @open-mermaid="$emit('open-mermaid', $event)"
+              />
+              <p v-else-if="inspector.detail.bodyExcerpt" class="body-excerpt">
+                {{ inspector.detail.bodyExcerpt }}
+              </p>
+              <p v-else class="empty-note">No description provided.</p>
+            </section>
           </div>
         </div>
 
-        <p v-if="rerunState.status === 'queued'" class="rerun-status-note" role="status">
-          {{ rerunState.message }}
-        </p>
-
-        <p v-if="rerunState.status === 'error'" class="sync-error-note" role="alert">
-          {{ rerunState.error }}
-        </p>
-
-        <p v-if="inspector.detail.checks.length === 0" class="empty-note">No checks reported.</p>
-
-        <div v-else class="check-groups">
-          <details
-            v-for="group in checkGroups"
-            :key="`${pr?.key ?? 'pr'}-${group.id}`"
-            class="check-group"
-            :data-bucket="group.bucket"
-            :open="openGroupIds.has(group.id)"
-            @toggle="onGroupToggle(group.id, $event)"
-          >
-            <summary class="check-group-summary">
-              <span class="check-group-chevron" aria-hidden="true">
-                <CarbonIcon name="chevron-down" :size="14" />
-              </span>
-              <span class="check-badge" :data-bucket="group.bucket">{{ group.bucket }}</span>
-              <span class="check-group-label">{{ group.label }}</span>
-              <span class="check-group-counts mono-num">
-                <span v-if="group.failingCount > 0" class="group-count-fail">
-                  {{ group.failingCount }} fail
-                </span>
-                <span v-if="group.pendingCount > 0" class="group-count-pend">
-                  {{ group.pendingCount }} pend
-                </span>
-                <span v-if="group.passingCount > 0" class="group-count-pass">
-                  {{ group.passingCount }} pass
-                </span>
-              </span>
-            </summary>
-
-            <ul role="list" class="detail-list check-group-list">
-              <li
-                v-for="(item, idx) in group.items"
-                :key="`${item.check.kind}-${item.check.name}-${idx}`"
-                class="detail-row detail-check-item"
-              >
-                <div class="detail-row-main">
-                  <span class="check-badge" :data-bucket="item.check.bucket">{{
-                    item.check.bucket
-                  }}</span>
-                  <span
-                    class="detail-name"
-                    :title="item.displayName !== item.check.name ? item.check.name : undefined"
-                  >
-                    {{ item.displayName }}
-                  </span>
-                  <span
-                    v-if="flakyCountForCheck(item.check.name) > 0"
-                    class="flaky-check-badge mono-num"
-                    :title="`Flipped between failing and passing on the same commit ${flakyCountForCheck(item.check.name)} time(s) recently`"
-                  >
-                    flaky · {{ flakyCountForCheck(item.check.name) }}×
-                  </span>
-                  <span
-                    v-if="
-                      hasInlineSummary(item.check) || isRerunnableJob(item.check) || item.check.url
-                    "
-                    class="detail-row-actions"
-                  >
-                    <button
-                      v-if="hasInlineSummary(item.check)"
-                      type="button"
-                      class="check-logs-btn"
-                      :class="{ expanded: isCheckExpanded(item.check.checkRunId!) }"
-                      :aria-expanded="isCheckExpanded(item.check.checkRunId!) ? 'true' : 'false'"
-                      :aria-label="`${isCheckExpanded(item.check.checkRunId!) ? 'Hide' : 'Show'} failure output for ${item.check.name}`"
-                      @click="toggleCheckSummary(item.check)"
+        <div
+          role="tabpanel"
+          :aria-labelledby="tabId('checks')"
+          :hidden="activeTab !== 'checks' ? 'until-found' : undefined"
+          class="inspector-tabpanel"
+          @beforematch="selectTab('checks')"
+        >
+          <div class="inspector-tabpanel-inner">
+            <section class="detail-section" :aria-labelledby="checksHeadingId">
+              <div class="detail-heading-row">
+                <h2 :id="checksHeadingId" class="detail-heading">
+                  Checks
+                  <span class="mono-num detail-count">
+                    {{ inspector.detail.checks.length }}
+                    <template
+                      v-if="inspector.detail.checksTotalCount > inspector.detail.checks.length"
                     >
-                      <CarbonIcon name="terminal" :size="12" />
-                      <span>{{ isRerunnableJob(item.check) ? 'Logs' : 'Output' }}</span>
-                    </button>
-                    <button
-                      v-if="isRerunnableJob(item.check)"
-                      type="button"
-                      class="check-rerun-btn"
-                      :class="{
-                        queued: isJobQueued(item.check.checkRunId!),
-                        rerunning: isJobRerunning(item.check.checkRunId!),
-                      }"
-                      :aria-disabled="
-                        isJobButtonDisabled(item.check.checkRunId!) ? 'true' : undefined
-                      "
-                      :aria-label="`Re-run ${item.check.name}`"
-                      :title="`Re-run job ${item.check.name}`"
-                      @click="onRerunJobClick(item.check.checkRunId!)"
-                    >
-                      <progress
-                        v-if="isJobRerunning(item.check.checkRunId!)"
-                        class="loading-spinner"
-                        aria-label="Re-running job"
-                      ></progress>
-                      <CarbonIcon
-                        v-else
-                        :name="isJobQueued(item.check.checkRunId!) ? 'checkmark' : 'renew'"
-                        :size="12"
-                      />
-                      <span>{{ jobRerunLabel(item.check.checkRunId!) }}</span>
-                    </button>
-                    <a
-                      v-if="item.check.url"
-                      :href="item.check.url"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="detail-link"
-                    >
-                      <span>details</span>
-                      <CarbonIcon name="launch" :size="12" />
-                    </a>
+                      / {{ inspector.detail.checksTotalCount }}
+                    </template>
                   </span>
+                </h2>
+                <div class="detail-heading-actions">
+                  <button
+                    v-if="showRerunAllAction"
+                    type="button"
+                    class="checks-rerun-btn"
+                    :class="{
+                      queued: isRerunAllQueued,
+                      rerunning: isRerunAllPending,
+                    }"
+                    :aria-disabled="isRerunAllBusy ? 'true' : undefined"
+                    :aria-label="rerunAllAriaLabel"
+                    @click="onRerunAllClick"
+                  >
+                    <progress
+                      v-if="isRerunAllPending"
+                      class="loading-spinner"
+                      aria-label="Re-running failed checks"
+                    ></progress>
+                    <CarbonIcon
+                      v-else
+                      :name="isRerunAllQueued ? 'checkmark' : 'renew'"
+                      :size="12"
+                    />
+                    <span>{{ rerunAllButtonText }}</span>
+                  </button>
+                  <button
+                    v-if="checkGroups.length > 1"
+                    type="button"
+                    class="checks-toggle-all-btn"
+                    :aria-expanded="allGroupsExpanded ? 'true' : 'false'"
+                    @click="toggleAllCheckGroups"
+                  >
+                    {{ allGroupsExpanded ? 'Collapse all' : 'Expand all' }}
+                  </button>
                 </div>
+              </div>
 
-                <div
-                  v-if="hasInlineSummary(item.check) && isCheckExpanded(item.check.checkRunId!)"
-                  class="check-summary-panel"
+              <p v-if="rerunState.status === 'queued'" class="rerun-status-note" role="status">
+                {{ rerunState.message }}
+              </p>
+
+              <p v-if="rerunState.status === 'error'" class="sync-error-note" role="alert">
+                {{ rerunState.error }}
+              </p>
+
+              <p v-if="inspector.detail.checks.length === 0" class="empty-note">
+                No checks reported.
+              </p>
+
+              <div v-else class="check-groups">
+                <details
+                  v-for="group in checkGroups"
+                  :key="`${pr?.key ?? 'pr'}-${group.id}`"
+                  class="check-group"
+                  :data-bucket="group.bucket"
+                  :open="openGroupIds.has(group.id)"
+                  @toggle="onGroupToggle(group.id, $event)"
                 >
-                  <template
-                    v-for="state in [getCheckSummaryState(item.check.checkRunId!)]"
-                    :key="item.check.checkRunId!"
-                  >
-                    <div v-if="state.status === 'loading'" class="check-summary-loading">
-                      Loading failure output...
-                    </div>
+                  <summary class="check-group-summary">
+                    <span class="check-group-chevron" aria-hidden="true">
+                      <CarbonIcon name="chevron-down" :size="14" />
+                    </span>
+                    <span class="check-badge" :data-bucket="group.bucket">{{ group.bucket }}</span>
+                    <span class="check-group-label">{{ group.label }}</span>
+                    <span class="check-group-counts mono-num">
+                      <span v-if="group.failingCount > 0" class="group-count-fail">
+                        {{ group.failingCount }} fail
+                      </span>
+                      <span v-if="group.pendingCount > 0" class="group-count-pend">
+                        {{ group.pendingCount }} pend
+                      </span>
+                      <span v-if="group.passingCount > 0" class="group-count-pass">
+                        {{ group.passingCount }} pass
+                      </span>
+                    </span>
+                  </summary>
 
-                    <div
-                      v-else-if="state.status === 'error'"
-                      class="check-summary-error"
-                      role="alert"
+                  <ul role="list" class="detail-list check-group-list">
+                    <li
+                      v-for="(item, idx) in group.items"
+                      :key="`${item.check.kind}-${item.check.name}-${idx}`"
+                      class="detail-row detail-check-item"
                     >
-                      <span>{{ state.error }}</span>
-                      <button
-                        type="button"
-                        class="check-summary-retry-btn"
-                        @click="retryCheckSummary(item.check)"
-                      >
-                        Retry
-                      </button>
-                    </div>
-
-                    <div v-else-if="state.status === 'ready'" class="check-summary-ready">
-                      <div v-if="state.summary.failedStep" class="check-failed-step">
-                        <span class="check-failed-step-label">Failed step</span>
-                        <span class="mono-num check-failed-step-name">{{
-                          state.summary.failedStep
+                      <div class="detail-row-main">
+                        <span class="check-badge" :data-bucket="item.check.bucket">{{
+                          item.check.bucket
                         }}</span>
+                        <span
+                          class="detail-name"
+                          :title="
+                            item.displayName !== item.check.name ? item.check.name : undefined
+                          "
+                        >
+                          {{ item.displayName }}
+                        </span>
+                        <span
+                          v-if="flakyCountForCheck(item.check.name) > 0"
+                          class="flaky-check-badge mono-num"
+                          :title="`Flipped between failing and passing on the same commit ${flakyCountForCheck(item.check.name)} time(s) recently`"
+                        >
+                          flaky · {{ flakyCountForCheck(item.check.name) }}×
+                        </span>
+                        <span
+                          v-if="
+                            hasInlineSummary(item.check) ||
+                            isRerunnableJob(item.check) ||
+                            item.check.url
+                          "
+                          class="detail-row-actions"
+                        >
+                          <button
+                            v-if="hasInlineSummary(item.check)"
+                            type="button"
+                            class="check-logs-btn"
+                            :class="{ expanded: isCheckExpanded(item.check.checkRunId!) }"
+                            :aria-expanded="
+                              isCheckExpanded(item.check.checkRunId!) ? 'true' : 'false'
+                            "
+                            :aria-label="`${isCheckExpanded(item.check.checkRunId!) ? 'Hide' : 'Show'} failure output for ${item.check.name}`"
+                            @click="toggleCheckSummary(item.check)"
+                          >
+                            <CarbonIcon name="terminal" :size="12" />
+                            <span>{{ isRerunnableJob(item.check) ? 'Logs' : 'Output' }}</span>
+                          </button>
+                          <button
+                            v-if="isRerunnableJob(item.check)"
+                            type="button"
+                            class="check-rerun-btn"
+                            :class="{
+                              queued: isJobQueued(item.check.checkRunId!),
+                              rerunning: isJobRerunning(item.check.checkRunId!),
+                            }"
+                            :aria-disabled="
+                              isJobButtonDisabled(item.check.checkRunId!) ? 'true' : undefined
+                            "
+                            :aria-label="`Re-run ${item.check.name}`"
+                            :title="`Re-run job ${item.check.name}`"
+                            @click="onRerunJobClick(item.check.checkRunId!)"
+                          >
+                            <progress
+                              v-if="isJobRerunning(item.check.checkRunId!)"
+                              class="loading-spinner"
+                              aria-label="Re-running job"
+                            ></progress>
+                            <CarbonIcon
+                              v-else
+                              :name="isJobQueued(item.check.checkRunId!) ? 'checkmark' : 'renew'"
+                              :size="12"
+                            />
+                            <span>{{ jobRerunLabel(item.check.checkRunId!) }}</span>
+                          </button>
+                          <a
+                            v-if="item.check.url"
+                            :href="item.check.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="detail-link"
+                          >
+                            <span>details</span>
+                            <CarbonIcon name="launch" :size="12" />
+                          </a>
+                        </span>
                       </div>
 
                       <div
-                        v-if="state.summary.title || state.summary.summary"
-                        class="check-output-meta"
-                      >
-                        <p v-if="state.summary.title" class="check-output-title">
-                          {{ state.summary.title }}
-                        </p>
-                        <p v-if="state.summary.summary" class="check-output-summary">
-                          {{ state.summary.summary }}
-                        </p>
-                      </div>
-
-                      <ul
-                        v-if="state.summary.annotations.length > 0"
-                        role="list"
-                        class="check-annotations-list"
-                      >
-                        <li
-                          v-for="(ann, annIdx) in state.summary.annotations"
-                          :key="`${ann.path}-${ann.startLine}-${annIdx}`"
-                          class="check-annotation-item"
-                        >
-                          <div class="check-annotation-head">
-                            <span class="check-annotation-level" :data-level="ann.level">{{
-                              ann.level
-                            }}</span>
-                            <span v-if="ann.path" class="check-annotation-path mono-num">
-                              {{ formatAnnotationLocation(ann) }}
-                            </span>
-                            <span v-if="ann.title" class="check-annotation-title">{{
-                              ann.title
-                            }}</span>
-                          </div>
-                          <p class="check-annotation-message">{{ ann.message }}</p>
-                        </li>
-                      </ul>
-
-                      <div v-if="state.summary.logExcerpt" class="check-log-block">
-                        <div class="check-log-toolbar">
-                          <span class="check-log-label">
-                            Log excerpt
-                            <template v-if="state.summary.logTruncated"> (tail)</template>
-                          </span>
-                          <button
-                            type="button"
-                            class="check-log-copy-btn"
-                            @click="
-                              copyLogExcerpt(item.check.checkRunId!, state.summary.logExcerpt)
-                            "
-                          >
-                            {{ copiedCheckId === item.check.checkRunId ? 'Copied' : 'Copy' }}
-                          </button>
-                        </div>
-                        <pre
-                          class="check-log-pre app-scroll"
-                        ><code>{{ state.summary.logExcerpt }}</code></pre>
-                      </div>
-
-                      <p v-if="state.summary.logUnavailableReason" class="check-summary-note">
-                        {{ state.summary.logUnavailableReason }}
-                      </p>
-
-                      <p
                         v-if="
-                          !state.summary.title &&
-                          !state.summary.summary &&
-                          state.summary.annotations.length === 0 &&
-                          !state.summary.logExcerpt &&
-                          !state.summary.logUnavailableReason
+                          hasInlineSummary(item.check) && isCheckExpanded(item.check.checkRunId!)
                         "
-                        class="check-summary-note"
+                        class="check-summary-panel"
                       >
-                        No failure output or annotations were reported for this check.
-                      </p>
-                    </div>
-                  </template>
-                </div>
-              </li>
-            </ul>
-          </details>
-        </div>
-      </section>
+                        <template
+                          v-for="state in [getCheckSummaryState(item.check.checkRunId!)]"
+                          :key="item.check.checkRunId!"
+                        >
+                          <div v-if="state.status === 'loading'" class="check-summary-loading">
+                            Loading failure output...
+                          </div>
 
-      <section class="detail-section" aria-label="Reviewers">
-        <div class="detail-heading-row">
-          <h2 class="detail-heading">
-            Reviewers
-            <span class="mono-num detail-count">{{ inspector.detail.reviewers.length }}</span>
-          </h2>
-          <ReviewerPicker
-            v-if="pr"
-            :pr="pr"
-            :current-reviewers="inspector.detail.reviewers"
-            :repo-reviewers-state="repoReviewersState"
-            :pr-reviewers-state="prReviewersState"
-            :reviewer-load-by-login="reviewerLoadByLogin"
-            @load-reviewers="$emit('load-reviewers', $event)"
-            @retry-load="$emit('retry-load-reviewers', $event)"
-            @update-reviewers="(target, changes) => $emit('update-reviewers', target, changes)"
-          />
-        </div>
-        <p v-if="prReviewersState.status === 'error'" class="sync-error-note" role="alert">
-          {{ prReviewersState.error }}
-        </p>
-        <p v-if="inspector.detail.reviewers.length === 0" class="empty-note">No reviewers yet.</p>
-        <ul v-else role="list" class="detail-list">
-          <li
-            v-for="rev in inspector.detail.reviewers"
-            :key="`${rev.kind}-${rev.login}`"
-            class="detail-row"
-          >
-            <span class="rev-state" :data-state="rev.state">{{ rev.state }}</span>
-            <span class="detail-name">
-              {{ rev.kind === 'team' ? rev.login : `@${rev.login}` }}
-              <span v-if="rev.asCodeOwner" class="codeowner-note">code owner</span>
-            </span>
-          </li>
-        </ul>
+                          <div
+                            v-else-if="state.status === 'error'"
+                            class="check-summary-error"
+                            role="alert"
+                          >
+                            <span>{{ state.error }}</span>
+                            <button
+                              type="button"
+                              class="check-summary-retry-btn"
+                              @click="retryCheckSummary(item.check)"
+                            >
+                              Retry
+                            </button>
+                          </div>
 
-        <div v-if="pr" class="quick-review-box">
-          <div class="quick-review-head">
-            <span class="draft-callout-label">Quick review</span>
-            <div class="quick-review-triggers">
-              <button
-                v-if="!isOwnPr"
-                type="button"
-                class="qr-btn qr-approve-btn"
-                :class="{ active: quickReview.status === 'confirm-approve' }"
-                :aria-disabled="reviewSubmitState.status === 'submitting' ? 'true' : undefined"
-                @click="startQuickApprove"
-              >
-                Approve
-              </button>
-              <button
-                type="button"
-                class="qr-btn"
-                :class="{
-                  active: quickReview.status === 'compose' && quickReview.event === 'COMMENT',
-                }"
-                :aria-disabled="reviewSubmitState.status === 'submitting' ? 'true' : undefined"
-                @click="startQuickCompose('COMMENT')"
-              >
-                Comment
-              </button>
-              <button
-                v-if="!isOwnPr"
-                type="button"
-                class="qr-btn qr-changes-btn"
-                :class="{
-                  active:
-                    quickReview.status === 'compose' && quickReview.event === 'REQUEST_CHANGES',
-                }"
-                :aria-disabled="reviewSubmitState.status === 'submitting' ? 'true' : undefined"
-                @click="startQuickCompose('REQUEST_CHANGES')"
-              >
-                Request changes
-              </button>
-            </div>
-          </div>
+                          <div v-else-if="state.status === 'ready'" class="check-summary-ready">
+                            <div v-if="state.summary.failedStep" class="check-failed-step">
+                              <span class="check-failed-step-label">Failed step</span>
+                              <span class="mono-num check-failed-step-name">{{
+                                state.summary.failedStep
+                              }}</span>
+                            </div>
 
-          <div v-if="quickReview.status === 'confirm-approve'" class="quick-review-form">
-            <label :for="reviewTextareaId" class="visually-hidden">Optional approval note</label>
-            <textarea
-              :id="reviewTextareaId"
-              v-model="quickReview.body"
-              rows="2"
-              class="quick-review-textarea"
-              placeholder="Optional approval comment..."
-            ></textarea>
-            <div class="quick-review-form-actions">
-              <button
-                type="button"
-                class="qr-submit-btn qr-submit-approve"
-                :disabled="reviewSubmitState.status === 'submitting'"
-                @click="submitQuickReview('APPROVE', quickReview.body)"
-              >
-                {{
-                  reviewSubmitState.status === 'submitting' ? 'Submitting...' : 'Confirm approval'
-                }}
-              </button>
-              <button type="button" class="qr-cancel-btn" @click="cancelQuickReview">Cancel</button>
-            </div>
-          </div>
+                            <div
+                              v-if="state.summary.title || state.summary.summary"
+                              class="check-output-meta"
+                            >
+                              <p v-if="state.summary.title" class="check-output-title">
+                                {{ state.summary.title }}
+                              </p>
+                              <p v-if="state.summary.summary" class="check-output-summary">
+                                {{ state.summary.summary }}
+                              </p>
+                            </div>
 
-          <div v-else-if="quickReview.status === 'compose'" class="quick-review-form">
-            <label :for="reviewTextareaId" class="visually-hidden">Review comment</label>
-            <textarea
-              :id="reviewTextareaId"
-              v-model="quickReview.body"
-              rows="3"
-              class="quick-review-textarea"
-              :placeholder="
-                quickReview.event === 'REQUEST_CHANGES'
-                  ? 'Describe requested changes (required)...'
-                  : 'Write a review comment (required)...'
-              "
-            ></textarea>
-            <div class="quick-review-form-actions">
-              <button
-                type="button"
-                class="qr-submit-btn"
-                :class="{ 'qr-submit-changes': quickReview.event === 'REQUEST_CHANGES' }"
-                :disabled="
-                  reviewSubmitState.status === 'submitting' || quickReview.body.trim().length === 0
-                "
-                @click="submitQuickReview(quickReview.event, quickReview.body)"
-              >
-                {{
-                  reviewSubmitState.status === 'submitting'
-                    ? 'Submitting...'
-                    : quickReview.event === 'REQUEST_CHANGES'
-                      ? 'Submit changes requested'
-                      : 'Post comment'
-                }}
-              </button>
-              <button type="button" class="qr-cancel-btn" @click="cancelQuickReview">Cancel</button>
-            </div>
-          </div>
+                            <ul
+                              v-if="state.summary.annotations.length > 0"
+                              role="list"
+                              class="check-annotations-list"
+                            >
+                              <li
+                                v-for="(ann, annIdx) in state.summary.annotations"
+                                :key="`${ann.path}-${ann.startLine}-${annIdx}`"
+                                class="check-annotation-item"
+                              >
+                                <div class="check-annotation-head">
+                                  <span class="check-annotation-level" :data-level="ann.level">{{
+                                    ann.level
+                                  }}</span>
+                                  <span v-if="ann.path" class="check-annotation-path mono-num">
+                                    {{ formatAnnotationLocation(ann) }}
+                                  </span>
+                                  <span v-if="ann.title" class="check-annotation-title">{{
+                                    ann.title
+                                  }}</span>
+                                </div>
+                                <p class="check-annotation-message">{{ ann.message }}</p>
+                              </li>
+                            </ul>
 
-          <p
-            v-if="reviewSubmitState.status === 'submitted'"
-            class="rerun-status-note"
-            role="status"
-          >
-            {{ reviewSubmitState.message }}
-          </p>
-          <p v-if="reviewSubmitState.status === 'error'" class="sync-error-note" role="alert">
-            {{ reviewSubmitState.error }}
-          </p>
-        </div>
-      </section>
+                            <div v-if="state.summary.logExcerpt" class="check-log-block">
+                              <div class="check-log-toolbar">
+                                <span class="check-log-label">
+                                  Log excerpt
+                                  <template v-if="state.summary.logTruncated"> (tail)</template>
+                                </span>
+                                <button
+                                  type="button"
+                                  class="check-log-copy-btn"
+                                  @click="
+                                    copyLogExcerpt(item.check.checkRunId!, state.summary.logExcerpt)
+                                  "
+                                >
+                                  {{ copiedCheckId === item.check.checkRunId ? 'Copied' : 'Copy' }}
+                                </button>
+                              </div>
+                              <pre
+                                class="check-log-pre app-scroll"
+                              ><code>{{ state.summary.logExcerpt }}</code></pre>
+                            </div>
 
-      <section
-        v-if="allReviewThreads.length > 0"
-        class="detail-section"
-        aria-label="Review threads"
-      >
-        <div class="detail-heading-row">
-          <h2 class="detail-heading">
-            Review Threads
-            <span class="mono-num detail-count"> {{ unresolvedThreads.length }} unresolved </span>
-          </h2>
-          <button
-            v-if="resolvedThreadCount > 0"
-            type="button"
-            class="checks-toggle-all-btn"
-            :aria-pressed="showResolvedThreads ? 'true' : 'false'"
-            @click="showResolvedThreads = !showResolvedThreads"
-          >
-            {{ showResolvedThreads ? 'Hide resolved' : `Show resolved (${resolvedThreadCount})` }}
-          </button>
-        </div>
+                            <p v-if="state.summary.logUnavailableReason" class="check-summary-note">
+                              {{ state.summary.logUnavailableReason }}
+                            </p>
 
-        <p v-if="visibleReviewThreads.length === 0" class="empty-note">
-          All review threads are resolved.
-        </p>
-
-        <ul v-else role="list" class="thread-list">
-          <li
-            v-for="thread in visibleReviewThreads"
-            :key="thread.id"
-            class="thread-card"
-            :class="{ resolved: thread.isResolved }"
-          >
-            <div class="thread-head">
-              <span class="thread-path mono-num">{{ formatThreadLocation(thread) }}</span>
-              <span class="thread-badges">
-                <span v-if="thread.isOutdated" class="thread-tag">outdated</span>
-                <span v-if="thread.isResolved" class="thread-tag resolved-tag">resolved</span>
-              </span>
-              <div class="thread-head-actions">
-                <button
-                  v-if="pr"
-                  type="button"
-                  class="thread-action-btn"
-                  @click="toggleReplyBox(thread.id)"
-                >
-                  Reply
-                </button>
-                <button
-                  v-if="pr"
-                  type="button"
-                  class="thread-action-btn"
-                  :disabled="isThreadBusy(thread.id)"
-                  @click="onToggleThreadResolved(thread)"
-                >
-                  {{
-                    getThreadState(thread.id).status === 'resolving'
-                      ? 'Saving...'
-                      : thread.isResolved
-                        ? 'Unresolve'
-                        : 'Resolve'
-                  }}
-                </button>
+                            <p
+                              v-if="
+                                !state.summary.title &&
+                                !state.summary.summary &&
+                                state.summary.annotations.length === 0 &&
+                                !state.summary.logExcerpt &&
+                                !state.summary.logUnavailableReason
+                              "
+                              class="check-summary-note"
+                            >
+                              No failure output or annotations were reported for this check.
+                            </p>
+                          </div>
+                        </template>
+                      </div>
+                    </li>
+                  </ul>
+                </details>
               </div>
-            </div>
+            </section>
+          </div>
+        </div>
 
-            <div class="thread-comments">
-              <div v-for="comment in thread.comments" :key="comment.id" class="thread-comment">
-                <div class="thread-comment-meta">
-                  <span class="timeline-actor">@{{ comment.author }}</span>
-                  <span class="timeline-age mono-num">{{
-                    formatRelativeAge(comment.createdAt, nowMs)
-                  }}</span>
-                  <a
-                    v-if="comment.url"
-                    :href="comment.url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="detail-link"
-                  >
-                    <span>GitHub</span>
-                    <CarbonIcon name="launch" :size="11" />
-                  </a>
-                </div>
-                <PrMarkdownBody
-                  v-if="comment.bodyHtml"
-                  :html="comment.bodyHtml"
-                  :pr-url="comment.url ?? pr?.url ?? inspector.detail.url"
-                  :pr-key="pr?.key ?? inspector.detail.key"
-                  :resolved-theme="resolvedTheme"
-                  @open-mermaid="$emit('open-mermaid', $event)"
-                />
-                <p v-else class="body-excerpt">{{ comment.bodyExcerpt }}</p>
-              </div>
-            </div>
-
-            <div v-if="pr && openReplyThreadId === thread.id" class="thread-reply-form">
-              <label :for="`reply-${thread.id}`" class="visually-hidden">Reply to thread</label>
-              <textarea
-                :id="`reply-${thread.id}`"
-                v-model="replyDrafts[thread.id]"
-                rows="2"
-                class="quick-review-textarea"
-                placeholder="Write a reply..."
-              ></textarea>
-              <div class="quick-review-form-actions">
-                <button
-                  type="button"
-                  class="qr-submit-btn"
-                  :disabled="
-                    isThreadBusy(thread.id) || !(replyDrafts[thread.id] ?? '').trim().length
+        <div
+          role="tabpanel"
+          :aria-labelledby="tabId('review')"
+          :hidden="activeTab !== 'review' ? 'until-found' : undefined"
+          class="inspector-tabpanel"
+          @beforematch="selectTab('review')"
+        >
+          <div class="inspector-tabpanel-inner">
+            <section class="detail-section" aria-label="Reviewers">
+              <div class="detail-heading-row">
+                <h2 class="detail-heading">
+                  Reviewers
+                  <span class="mono-num detail-count">{{ inspector.detail.reviewers.length }}</span>
+                </h2>
+                <ReviewerPicker
+                  v-if="pr"
+                  :pr="pr"
+                  :current-reviewers="inspector.detail.reviewers"
+                  :repo-reviewers-state="repoReviewersState"
+                  :pr-reviewers-state="prReviewersState"
+                  :reviewer-load-by-login="reviewerLoadByLogin"
+                  @load-reviewers="$emit('load-reviewers', $event)"
+                  @retry-load="$emit('retry-load-reviewers', $event)"
+                  @update-reviewers="
+                    (target, changes) => $emit('update-reviewers', target, changes)
                   "
-                  @click="submitThreadReply(thread.id)"
+                />
+              </div>
+              <p v-if="prReviewersState.status === 'error'" class="sync-error-note" role="alert">
+                {{ prReviewersState.error }}
+              </p>
+              <p v-if="inspector.detail.reviewers.length === 0" class="empty-note">
+                No reviewers yet.
+              </p>
+              <ul v-else role="list" class="detail-list">
+                <li
+                  v-for="rev in inspector.detail.reviewers"
+                  :key="`${rev.kind}-${rev.login}`"
+                  class="detail-row"
+                >
+                  <span class="rev-state" :data-state="rev.state">{{ rev.state }}</span>
+                  <span class="detail-name">
+                    {{ rev.kind === 'team' ? rev.login : `@${rev.login}` }}
+                    <span v-if="rev.asCodeOwner" class="codeowner-note">code owner</span>
+                  </span>
+                </li>
+              </ul>
+
+              <div v-if="pr" class="quick-review-box">
+                <div class="quick-review-head">
+                  <span class="draft-callout-label">Quick review</span>
+                  <div class="quick-review-triggers">
+                    <button
+                      v-if="!isOwnPr"
+                      type="button"
+                      class="qr-btn qr-approve-btn"
+                      :class="{ active: quickReview.status === 'confirm-approve' }"
+                      :aria-disabled="
+                        reviewSubmitState.status === 'submitting' ? 'true' : undefined
+                      "
+                      @click="startQuickApprove"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      class="qr-btn"
+                      :class="{
+                        active: quickReview.status === 'compose' && quickReview.event === 'COMMENT',
+                      }"
+                      :aria-disabled="
+                        reviewSubmitState.status === 'submitting' ? 'true' : undefined
+                      "
+                      @click="startQuickCompose('COMMENT')"
+                    >
+                      Comment
+                    </button>
+                    <button
+                      v-if="!isOwnPr"
+                      type="button"
+                      class="qr-btn qr-changes-btn"
+                      :class="{
+                        active:
+                          quickReview.status === 'compose' &&
+                          quickReview.event === 'REQUEST_CHANGES',
+                      }"
+                      :aria-disabled="
+                        reviewSubmitState.status === 'submitting' ? 'true' : undefined
+                      "
+                      @click="startQuickCompose('REQUEST_CHANGES')"
+                    >
+                      Request changes
+                    </button>
+                  </div>
+                </div>
+
+                <div v-if="quickReview.status === 'confirm-approve'" class="quick-review-form">
+                  <label :for="reviewTextareaId" class="visually-hidden"
+                    >Optional approval note</label
+                  >
+                  <textarea
+                    :id="reviewTextareaId"
+                    v-model="quickReview.body"
+                    rows="2"
+                    class="quick-review-textarea"
+                    placeholder="Optional approval comment..."
+                  ></textarea>
+                  <div class="quick-review-form-actions">
+                    <button
+                      type="button"
+                      class="qr-submit-btn qr-submit-approve"
+                      :disabled="reviewSubmitState.status === 'submitting'"
+                      @click="submitQuickReview('APPROVE', quickReview.body)"
+                    >
+                      {{
+                        reviewSubmitState.status === 'submitting'
+                          ? 'Submitting...'
+                          : 'Confirm approval'
+                      }}
+                    </button>
+                    <button type="button" class="qr-cancel-btn" @click="cancelQuickReview">
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+
+                <div v-else-if="quickReview.status === 'compose'" class="quick-review-form">
+                  <label :for="reviewTextareaId" class="visually-hidden">Review comment</label>
+                  <textarea
+                    :id="reviewTextareaId"
+                    v-model="quickReview.body"
+                    rows="3"
+                    class="quick-review-textarea"
+                    :placeholder="
+                      quickReview.event === 'REQUEST_CHANGES'
+                        ? 'Describe requested changes (required)...'
+                        : 'Write a review comment (required)...'
+                    "
+                  ></textarea>
+                  <div class="quick-review-form-actions">
+                    <button
+                      type="button"
+                      class="qr-submit-btn"
+                      :class="{ 'qr-submit-changes': quickReview.event === 'REQUEST_CHANGES' }"
+                      :disabled="
+                        reviewSubmitState.status === 'submitting' ||
+                        quickReview.body.trim().length === 0
+                      "
+                      @click="submitQuickReview(quickReview.event, quickReview.body)"
+                    >
+                      {{
+                        reviewSubmitState.status === 'submitting'
+                          ? 'Submitting...'
+                          : quickReview.event === 'REQUEST_CHANGES'
+                            ? 'Submit changes requested'
+                            : 'Post comment'
+                      }}
+                    </button>
+                    <button type="button" class="qr-cancel-btn" @click="cancelQuickReview">
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+
+                <p
+                  v-if="reviewSubmitState.status === 'submitted'"
+                  class="rerun-status-note"
+                  role="status"
+                >
+                  {{ reviewSubmitState.message }}
+                </p>
+                <p v-if="reviewSubmitState.status === 'error'" class="sync-error-note" role="alert">
+                  {{ reviewSubmitState.error }}
+                </p>
+              </div>
+            </section>
+
+            <section
+              v-if="allReviewThreads.length > 0"
+              class="detail-section"
+              aria-label="Review threads"
+            >
+              <div class="detail-heading-row">
+                <h2 class="detail-heading">
+                  Review Threads
+                  <span class="mono-num detail-count">
+                    {{ unresolvedThreads.length }} unresolved
+                  </span>
+                </h2>
+                <button
+                  v-if="resolvedThreadCount > 0"
+                  type="button"
+                  class="checks-toggle-all-btn"
+                  :aria-pressed="showResolvedThreads ? 'true' : 'false'"
+                  @click="showResolvedThreads = !showResolvedThreads"
                 >
                   {{
-                    getThreadState(thread.id).status === 'replying' ? 'Sending...' : 'Send reply'
+                    showResolvedThreads ? 'Hide resolved' : `Show resolved (${resolvedThreadCount})`
                   }}
                 </button>
-                <button type="button" class="qr-cancel-btn" @click="openReplyThreadId = null">
-                  Cancel
-                </button>
               </div>
-            </div>
 
-            <p
-              v-if="getThreadState(thread.id).status === 'error'"
-              class="sync-error-note"
-              role="alert"
-            >
-              {{ (getThreadState(thread.id) as { status: 'error'; error: string }).error }}
-            </p>
-          </li>
-        </ul>
-      </section>
+              <p v-if="visibleReviewThreads.length === 0" class="empty-note">
+                All review threads are resolved.
+              </p>
 
-      <section class="detail-section" aria-label="Recent timeline">
-        <h2 class="detail-heading">Recent Timeline (Last 5)</h2>
-        <p v-if="inspector.detail.timeline.length === 0" class="empty-note">No timeline events.</p>
-        <ul v-else role="list" class="detail-list">
-          <li v-for="item in inspector.detail.timeline" :key="item.id" class="timeline-row">
-            <div class="timeline-top">
-              <span class="timeline-actor">@{{ item.actor }}</span>
-              <span class="timeline-age mono-num">{{
-                formatRelativeAge(item.createdAt, nowMs)
-              }}</span>
-            </div>
-            <div class="timeline-summary">{{ item.summary }}</div>
-          </li>
-        </ul>
-      </section>
-    </template>
+              <ul v-else role="list" class="thread-list">
+                <li
+                  v-for="thread in visibleReviewThreads"
+                  :key="thread.id"
+                  class="thread-card"
+                  :class="{ resolved: thread.isResolved }"
+                >
+                  <div class="thread-head">
+                    <span class="thread-path mono-num">{{ formatThreadLocation(thread) }}</span>
+                    <span class="thread-badges">
+                      <span v-if="thread.isOutdated" class="thread-tag">outdated</span>
+                      <span v-if="thread.isResolved" class="thread-tag resolved-tag">resolved</span>
+                    </span>
+                    <div class="thread-head-actions">
+                      <button
+                        v-if="pr"
+                        type="button"
+                        class="thread-action-btn"
+                        @click="toggleReplyBox(thread.id)"
+                      >
+                        Reply
+                      </button>
+                      <button
+                        v-if="pr"
+                        type="button"
+                        class="thread-action-btn"
+                        :disabled="isThreadBusy(thread.id)"
+                        @click="onToggleThreadResolved(thread)"
+                      >
+                        {{
+                          getThreadState(thread.id).status === 'resolving'
+                            ? 'Saving...'
+                            : thread.isResolved
+                              ? 'Unresolve'
+                              : 'Resolve'
+                        }}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="thread-comments">
+                    <div
+                      v-for="comment in thread.comments"
+                      :key="comment.id"
+                      class="thread-comment"
+                    >
+                      <div class="thread-comment-meta">
+                        <span class="timeline-actor">@{{ comment.author }}</span>
+                        <span class="timeline-age mono-num">{{
+                          formatRelativeAge(comment.createdAt, nowMs)
+                        }}</span>
+                        <a
+                          v-if="comment.url"
+                          :href="comment.url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="detail-link"
+                        >
+                          <span>GitHub</span>
+                          <CarbonIcon name="launch" :size="11" />
+                        </a>
+                      </div>
+                      <PrMarkdownBody
+                        v-if="comment.bodyHtml"
+                        :html="comment.bodyHtml"
+                        :pr-url="comment.url ?? pr?.url ?? inspector.detail.url"
+                        :pr-key="pr?.key ?? inspector.detail.key"
+                        :resolved-theme="resolvedTheme"
+                        @open-mermaid="$emit('open-mermaid', $event)"
+                      />
+                      <p v-else class="body-excerpt">{{ comment.bodyExcerpt }}</p>
+                    </div>
+                  </div>
+
+                  <div v-if="pr && openReplyThreadId === thread.id" class="thread-reply-form">
+                    <label :for="`reply-${thread.id}`" class="visually-hidden"
+                      >Reply to thread</label
+                    >
+                    <textarea
+                      :id="`reply-${thread.id}`"
+                      v-model="replyDrafts[thread.id]"
+                      rows="2"
+                      class="quick-review-textarea"
+                      placeholder="Write a reply..."
+                    ></textarea>
+                    <div class="quick-review-form-actions">
+                      <button
+                        type="button"
+                        class="qr-submit-btn"
+                        :disabled="
+                          isThreadBusy(thread.id) || !(replyDrafts[thread.id] ?? '').trim().length
+                        "
+                        @click="submitThreadReply(thread.id)"
+                      >
+                        {{
+                          getThreadState(thread.id).status === 'replying'
+                            ? 'Sending...'
+                            : 'Send reply'
+                        }}
+                      </button>
+                      <button type="button" class="qr-cancel-btn" @click="openReplyThreadId = null">
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+
+                  <p
+                    v-if="getThreadState(thread.id).status === 'error'"
+                    class="sync-error-note"
+                    role="alert"
+                  >
+                    {{ (getThreadState(thread.id) as { status: 'error'; error: string }).error }}
+                  </p>
+                </li>
+              </ul>
+            </section>
+          </div>
+        </div>
+
+        <div
+          role="tabpanel"
+          :aria-labelledby="tabId('timeline')"
+          :hidden="activeTab !== 'timeline' ? 'until-found' : undefined"
+          class="inspector-tabpanel"
+          @beforematch="selectTab('timeline')"
+        >
+          <div class="inspector-tabpanel-inner">
+            <section class="detail-section" aria-label="Recent timeline">
+              <h2 class="detail-heading">Recent Timeline (Last 5)</h2>
+              <p v-if="inspector.detail.timeline.length === 0" class="empty-note">
+                No timeline events.
+              </p>
+              <ul v-else role="list" class="detail-list">
+                <li v-for="item in inspector.detail.timeline" :key="item.id" class="timeline-row">
+                  <div class="timeline-top">
+                    <span class="timeline-actor">@{{ item.actor }}</span>
+                    <span class="timeline-age mono-num">{{
+                      formatRelativeAge(item.createdAt, nowMs)
+                    }}</span>
+                  </div>
+                  <div class="timeline-summary">{{ item.summary }}</div>
+                </li>
+              </ul>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -1018,12 +1126,119 @@ const showSyncAction = computed<boolean>(
     Boolean(props.pr) && (props.pr?.merge.state === 'behind' || props.syncState.status !== 'idle'),
 );
 
+const tabInstanceId = useId();
+const tablistRef = ref<HTMLDivElement | null>(null);
+const supportsFocusgroup =
+  typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype;
+
+type InspectorTab = 'overview' | 'checks' | 'review' | 'timeline';
+
+function defaultTabForPr(pr: PrView | null): InspectorTab {
+  if (!pr) {
+    return 'overview';
+  }
+  if (pr.ci.state === 'failing') {
+    return 'checks';
+  }
+  if (
+    pr.sources.includes('review-requested') ||
+    (pr.unresolvedThreadCount ?? 0) > 0 ||
+    pr.review.decision === 'changes-requested'
+  ) {
+    return 'review';
+  }
+  return 'overview';
+}
+
+const activeTab = ref<InspectorTab>(defaultTabForPr(props.pr));
+
+function tabId(tab: InspectorTab): string {
+  return `inspector-tab-${tabInstanceId}-${tab}`;
+}
+
+function selectTab(tab: InspectorTab): void {
+  activeTab.value = tab;
+}
+
+const inspectorTabs = computed<
+  Array<{ id: InspectorTab; label: string; badge: string | null; tone: 'err' | 'amber' | 'muted' }>
+>(() => {
+  const detail = props.inspector.status === 'open' ? props.inspector.detail : null;
+  const overlapCount = props.pr?.overlaps?.length ?? 0;
+  const failingCount = detail
+    ? detail.checks.filter((c) => c.bucket === 'failing').length
+    : (props.pr?.ci.failing.length ?? 0);
+  const totalChecks = detail ? detail.checksTotalCount : 0;
+  const unresolvedCount = detail
+    ? (detail.reviewThreads ?? []).filter((t) => !t.isResolved).length
+    : (props.pr?.unresolvedThreadCount ?? 0);
+  const reviewerCount = detail ? detail.reviewers.length : 0;
+  const timelineCount = detail ? detail.timeline.length : 0;
+
+  return [
+    {
+      id: 'overview',
+      label: 'Overview',
+      badge: overlapCount > 0 ? `${overlapCount} overlap${overlapCount === 1 ? '' : 's'}` : null,
+      tone: overlapCount > 0 ? 'amber' : 'muted',
+    },
+    {
+      id: 'checks',
+      label: 'Checks',
+      badge:
+        failingCount > 0 ? `${failingCount} fail` : totalChecks > 0 ? String(totalChecks) : null,
+      tone: failingCount > 0 ? 'err' : 'muted',
+    },
+    {
+      id: 'review',
+      label: 'Review',
+      badge:
+        unresolvedCount > 0
+          ? `${unresolvedCount} open`
+          : reviewerCount > 0
+            ? String(reviewerCount)
+            : null,
+      tone: unresolvedCount > 0 ? 'amber' : 'muted',
+    },
+    {
+      id: 'timeline',
+      label: 'Timeline',
+      badge: timelineCount > 0 ? String(timelineCount) : null,
+      tone: 'muted',
+    },
+  ];
+});
+
+function onTablistKeydown(event: KeyboardEvent): void {
+  if (supportsFocusgroup || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+    return;
+  }
+  const order: InspectorTab[] = ['overview', 'checks', 'review', 'timeline'];
+  const currentIdx = order.indexOf(activeTab.value);
+  let nextIdx = currentIdx;
+  if (event.key === 'Home') {
+    nextIdx = 0;
+  } else if (event.key === 'End') {
+    nextIdx = order.length - 1;
+  } else if (event.key === 'ArrowLeft') {
+    nextIdx = currentIdx <= 0 ? order.length - 1 : currentIdx - 1;
+  } else {
+    nextIdx = currentIdx >= order.length - 1 ? 0 : currentIdx + 1;
+  }
+  const nextTab = order[nextIdx]!;
+  event.preventDefault();
+  selectTab(nextTab);
+  const btn = tablistRef.value?.querySelector<HTMLButtonElement>(`#${CSS.escape(tabId(nextTab))}`);
+  btn?.focus();
+}
+
 const confirmArmAutoMerge = ref<boolean>(false);
 
 watch(
   () => props.pr?.key,
   () => {
     confirmArmAutoMerge.value = false;
+    activeTab.value = defaultTabForPr(props.pr);
   },
 );
 
@@ -2665,5 +2880,123 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 .auto-merge-cancel-btn:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.inspector-action-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-muted);
+}
+
+.inspector-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+}
+
+.inspector-action-row.secondary {
+  padding-top: 0.45rem;
+  border-top: 1px solid color-mix(in srgb, var(--border-subtle) 75%, transparent);
+}
+
+.auto-merge-pill {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent-blue);
+}
+
+.inspector-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.inspector-tablist {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0.2rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border-subtle);
+  scroll-snap-type: inline proximity;
+}
+
+.inspector-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.inspector-tab {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-block-size: 2.15rem;
+  padding: 0.35rem 0.65rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  scroll-snap-align: start;
+}
+
+.inspector-tab:hover {
+  color: var(--ink-primary);
+}
+
+.inspector-tab[aria-selected='true'] {
+  color: var(--accent-blue);
+}
+
+.inspector-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 2px solid var(--accent-blue);
+}
+
+.inspector-tab-badge {
+  padding: 0.04rem 0.36rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background-color: var(--bg-surface-muted);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-subtle);
+}
+
+.inspector-tab-badge[data-tone='err'] {
+  background-color: var(--accent-red-bg);
+  color: var(--accent-red);
+  border-color: color-mix(in srgb, var(--accent-red) 45%, transparent);
+}
+
+.inspector-tab-badge[data-tone='amber'] {
+  background-color: var(--accent-amber-bg);
+  color: var(--accent-amber);
+  border-color: color-mix(in srgb, var(--accent-amber) 45%, transparent);
+}
+
+.inspector-panels {
+  display: grid;
+}
+
+.inspector-tabpanel {
+  grid-area: 1 / 1;
+}
+
+.inspector-tabpanel-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }
 </style>

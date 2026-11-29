@@ -203,9 +203,10 @@ test('displays reviewer load bottlenecks and highlights lightest-loaded reviewer
   await expect(page.locator('.action-queue .pr-card')).toHaveCount(1);
   await expect(page.locator('.action-queue .pr-card')).toContainText('acme/core-api#101');
 
-  // Open inspector and check ReviewerPicker shows lightest-loaded reviewer (@zoe) first
+  // Open inspector and switch to Review tab to check ReviewerPicker shows lightest-loaded reviewer (@zoe) first
   await page.locator('.action-queue .pr-card .pr-card-trigger').first().click();
   const inspector = page.locator('.inspector-dialog.open');
+  await inspector.getByRole('tab', { name: /Review/i }).click();
   await inspector.getByRole('button', { name: /Edit reviewers/i }).click();
   const picker = page.locator('.reviewer-picker-popover');
   await expect(picker).toBeVisible();

@@ -51,26 +51,48 @@ export function extractSvgDimensions(svgMarkup: string): { width: number; height
   };
 }
 
+const DISALLOWED_SVG_TAGS = 'script, iframe, object, embed, link, meta, base';
+const UNSAFE_URI_RE = /^\s*(?:javascript|vbscript|data):/i;
+
+function parseMermaidSvgElement(svgMarkup: string): SVGElement | null {
+  const parser = new DOMParser();
+  // Mermaid 12 emits HTML5 void elements (e.g. <br>) and entities inside <foreignObject>
+  // that strict XML parsers reject or truncate; parse those with the HTML5 SVG foreign-content parser.
+  if (!/<foreignObject\b/i.test(svgMarkup)) {
+    const parsedXml = parser.parseFromString(svgMarkup, 'image/svg+xml');
+    if (!parsedXml.querySelector('parsererror')) {
+      const root = parsedXml.documentElement;
+      if (root && root.tagName.toLowerCase() === 'svg') {
+        return root as unknown as SVGElement;
+      }
+    }
+  }
+
+  const parsedHtml = parser.parseFromString(svgMarkup, 'text/html');
+  const htmlSvg = parsedHtml.body.querySelector('svg');
+  return htmlSvg ?? null;
+}
+
 export function mountSanitizedMermaidSvg(
   host: HTMLElement,
   svgMarkup: string,
   dimensions?: { width: number; height: number },
 ): boolean {
-  const parser = new DOMParser();
-  const parsed = parser.parseFromString(svgMarkup, 'image/svg+xml');
-  if (parsed.querySelector('parsererror')) {
+  const svgEl = parseMermaidSvgElement(svgMarkup);
+  if (!svgEl) {
     return false;
   }
-  const svgEl = parsed.documentElement;
-  if (!svgEl || svgEl.tagName.toLowerCase() !== 'svg') {
-    return false;
-  }
-  for (const script of svgEl.querySelectorAll('script')) {
-    script.remove();
+  for (const disallowed of svgEl.querySelectorAll(DISALLOWED_SVG_TAGS)) {
+    disallowed.remove();
   }
   for (const el of svgEl.querySelectorAll('*')) {
     for (const attr of Array.from(el.attributes)) {
-      if (attr.name.toLowerCase().startsWith('on')) {
+      const lowerName = attr.name.toLowerCase();
+      if (lowerName.startsWith('on')) {
+        el.removeAttribute(attr.name);
+        continue;
+      }
+      if ((lowerName === 'href' || lowerName === 'xlink:href') && UNSAFE_URI_RE.test(attr.value)) {
         el.removeAttribute(attr.name);
       }
     }

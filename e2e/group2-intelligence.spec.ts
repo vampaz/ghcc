@@ -306,6 +306,8 @@ test('surfaces blast-radius file overlaps on cards, inspector, and merge confirm
 
   await firstCard.locator('.pr-card-trigger').click();
   const inspector = page.locator('.inspector-dialog.open');
+  // CI-failing #101 defaults to Checks; switch to Overview to inspect Blast Radius overlaps
+  await inspector.getByRole('tab', { name: /Overview/i }).click();
   await expect(inspector).toContainText('Blast Radius · File Overlaps');
   await expect(inspector).toContainText('src/auth.ts');
 

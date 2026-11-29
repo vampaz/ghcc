@@ -350,7 +350,7 @@ const activeInspector = computed<InspectorState>(() =>
   z-index: 40;
   display: flex;
   flex-direction: column;
-  inline-size: min(32rem, 100%);
+  inline-size: min(42rem, 48vw);
   max-inline-size: 100%;
   block-size: 100dvh;
   border-left: 1px solid var(--border-strong);
@@ -396,6 +396,12 @@ const activeInspector = computed<InspectorState>(() =>
 
   .inspector-dialog {
     transition-delay: 0s, 0s, 80ms;
+  }
+}
+
+@media (max-width: 1120px) {
+  .inspector-dialog {
+    inline-size: min(36rem, 100%);
   }
 }
 

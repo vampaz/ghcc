@@ -366,13 +366,20 @@ describe('DashboardApp', () => {
     await flushPromises();
 
     expect(wrapper.find('.inspector-dialog').classes()).toContain('open');
+    // CI-failing PR #101 defaults to the Checks tab; ready PR #202 defaults to Overview
+    expect(wrapper.find('.inspector-dialog .inspector-tab[aria-selected="true"]').text()).toContain(
+      'Checks',
+    );
     expect(wrapper.find('.inspector-dialog').text()).toContain('Stabilizes backoff jitter');
     expect(wrapper.find('.inspector-dialog').text()).toContain('abc1234: fix jitter clamp');
 
-    // Switch directly to second PR while drawer is open -> updates drawer in place
+    // Switch directly to second PR while drawer is open -> updates drawer in place and defaults to Overview
     await triggers[1]!.trigger('click');
     await flushPromises();
     expect(wrapper.find('.inspector-dialog').classes()).toContain('open');
+    expect(wrapper.find('.inspector-dialog .inspector-tab[aria-selected="true"]').text()).toContain(
+      'Overview',
+    );
     expect(wrapper.find('.inspector-dialog').text()).toContain('feat: dark theme tokens');
     expect(wrapper.find('.inspector-dialog').text()).toContain(
       'Adds light-dark CSS custom properties.',

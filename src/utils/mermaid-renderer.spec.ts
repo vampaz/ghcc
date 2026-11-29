@@ -13,6 +13,7 @@ vi.mock('mermaid', () => ({
 import {
   extractSvgDimensions,
   hasExplicitLightMermaidTheme,
+  mountSanitizedMermaidSvg,
   renderMermaidDiagram,
 } from '@/utils/mermaid-renderer';
 
@@ -70,5 +71,20 @@ describe('mermaid-renderer', () => {
 
   it('rejects empty mermaid input', async () => {
     await expect(renderMermaidDiagram('   ', 'dark')).rejects.toThrow('Empty Mermaid diagram');
+  });
+
+  it('mounts Mermaid SVGs containing HTML5 <br> inside foreignObject while stripping scripts and handlers', () => {
+    const host = document.createElement('div');
+    const htmlStyleSvg =
+      '<svg viewBox="0 0 320 140"><g onclick="alert(1)"><foreignObject width="120" height="40"><div xmlns="http://www.w3.org/1999/xhtml">Line 1<br>Line 2</div></foreignObject><a href="javascript:alert(1)">bad</a><script>evil()</script></g></svg>';
+
+    expect(mountSanitizedMermaidSvg(host, htmlStyleSvg)).toBe(true);
+    expect(host.querySelector('svg')).not.toBeNull();
+    expect(host.querySelector('script')).toBeNull();
+    expect(host.querySelector('g')?.getAttribute('onclick')).toBeNull();
+    expect(host.querySelector('a')).not.toBeNull();
+    expect(host.querySelector('a')?.getAttribute('href')).toBeNull();
+    expect(host.textContent).toContain('Line 1');
+    expect(host.textContent).toContain('Line 2');
   });
 });
