@@ -1934,6 +1934,19 @@ export function useDashboardState(
     }
   }
 
+  function onOnline(): void {
+    if (!isDocumentHidden()) {
+      void fetchSnapshot(false);
+    }
+  }
+
+  function onOffline(): void {
+    clearPollTimer();
+    nextRefreshAtMs.value = null;
+    clientState.value = 'offline';
+    offlineMessage.value = 'Browser is offline — waiting for network connection';
+  }
+
   async function togglePullAutoMerge(
     pr: PrView,
     enabled: boolean,
@@ -2055,6 +2068,10 @@ export function useDashboardState(
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', onVisibilityChange);
     }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', onOnline);
+      window.addEventListener('offline', onOffline);
+    }
     clockTimer = window.setInterval(() => {
       if (!isDocumentHidden()) {
         nowMs.value = Date.now();
@@ -2065,6 +2082,10 @@ export function useDashboardState(
   onUnmounted(() => {
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
     }
     clearPollTimer();
     if (typeof window !== 'undefined') {

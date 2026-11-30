@@ -4,6 +4,8 @@ export type ThemePreference = 'light' | 'dark' | null;
 export type ResolvedTheme = 'light' | 'dark';
 
 const STORAGE_KEY = 'color-scheme';
+const LIGHT_THEME_COLOR = '#ffffff';
+const DARK_THEME_COLOR = '#121923';
 
 function readStoredPreference(): ThemePreference {
   if (typeof window === 'undefined') {
@@ -31,6 +33,21 @@ function applyMetaTheme(preference: ThemePreference): void {
   const meta = document.querySelector('meta[name="color-scheme"]');
   if (meta) {
     meta.setAttribute('content', preference ?? 'light dark');
+  }
+
+  const lightThemeMeta = document.querySelector(
+    'meta[name="theme-color"][data-theme-color="light"]',
+  );
+  const darkThemeMeta = document.querySelector('meta[name="theme-color"][data-theme-color="dark"]');
+  if (preference === 'dark') {
+    lightThemeMeta?.setAttribute('content', DARK_THEME_COLOR);
+    darkThemeMeta?.setAttribute('content', DARK_THEME_COLOR);
+  } else if (preference === 'light') {
+    lightThemeMeta?.setAttribute('content', LIGHT_THEME_COLOR);
+    darkThemeMeta?.setAttribute('content', LIGHT_THEME_COLOR);
+  } else {
+    lightThemeMeta?.setAttribute('content', LIGHT_THEME_COLOR);
+    darkThemeMeta?.setAttribute('content', DARK_THEME_COLOR);
   }
 }
 

@@ -229,6 +229,23 @@
               </button>
             </div>
 
+            <div v-if="canInstallApp" class="settings-row">
+              <span class="settings-label">App</span>
+              <button
+                type="button"
+                class="header-btn settings-action-btn"
+                :aria-disabled="isInstallingApp ? 'true' : undefined"
+                aria-label="Install ghcc as an app"
+                @click="onInstallAppClick"
+              >
+                <CarbonIcon name="launch" :size="14" />
+                <span>{{ isInstallingApp ? 'Installing…' : 'Install app' }}</span>
+              </button>
+            </div>
+            <p v-if="installStatusMessage" class="settings-status" role="status">
+              {{ installStatusMessage }}
+            </p>
+
             <div
               v-if="rateLimit?.graphql || rateLimit?.core"
               class="settings-quota"
@@ -281,6 +298,9 @@ interface Props {
   pollIntervalMs: number;
   resolvedTheme: ResolvedTheme;
   notificationMode?: NotificationMode;
+  canInstallApp?: boolean;
+  isInstallingApp?: boolean;
+  installStatusMessage?: string;
   rateLimit?: {
     graphql: RateLimitBucket | null;
     core: RateLimitBucket | null;
@@ -294,6 +314,9 @@ const props = withDefaults(defineProps<Props>(), {
   recentlyUpdated: false,
   serverState: undefined,
   notificationMode: 'unsupported',
+  canInstallApp: false,
+  isInstallingApp: false,
+  installStatusMessage: '',
   rateLimit: undefined,
 });
 
@@ -304,6 +327,7 @@ const emit = defineEmits<{
   openPalette: [];
   openShipRadar: [];
   toggleNotifications: [];
+  installApp: [];
 }>();
 
 const settingsUid = useId();
@@ -559,6 +583,13 @@ function onRefreshClick(): void {
     return;
   }
   emit('refresh');
+}
+
+function onInstallAppClick(): void {
+  if (props.isInstallingApp) {
+    return;
+  }
+  emit('installApp');
 }
 
 function onMobileOpenShipRadar(): void {
@@ -943,6 +974,12 @@ function onMobileOpenPalette(): void {
 .settings-action-btn {
   min-height: 1.85rem;
   font-size: 0.78rem;
+}
+
+.settings-status {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--ink-muted);
 }
 
 .settings-quota {

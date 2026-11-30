@@ -8,12 +8,46 @@ import '@/styles/global.css';
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Local and self-hosted pull request command center for GitHub."
+    />
     <meta name="color-scheme" content="light dark" />
+    <meta
+      name="theme-color"
+      content="#ffffff"
+      media="(prefers-color-scheme: light)"
+      data-theme-color="light"
+    />
+    <meta
+      name="theme-color"
+      content="#121923"
+      media="(prefers-color-scheme: dark)"
+      data-theme-color="dark"
+    />
+    <meta name="application-name" content="ghcc" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="ghcc" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <script is:inline>
       try {
         const stored = localStorage.getItem('color-scheme');
         if (stored === 'light' || stored === 'dark') {
-          document.querySelector('meta[name="color-scheme"]').setAttribute('content', stored);
+          const schemeMeta = document.querySelector('meta[name="color-scheme"]');
+          if (schemeMeta) {
+            schemeMeta.setAttribute('content', stored);
+          }
+          const color = stored === 'dark' ? '#121923' : '#ffffff';
+          for (const el of document.querySelectorAll(
+            'meta[name="theme-color"][data-theme-color]',
+          )) {
+            el.setAttribute('content', color);
+          }
         }
       } catch {}
     </script>

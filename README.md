@@ -288,6 +288,14 @@ Playwright builds the app and starts `node scripts/start.mjs` on `http://127.0.0
 - `POST /api/pull/{owner}/{repo}/{number}/reviewers` — requests or removes pull request reviewers (same-origin protected)
 - `GET` / `POST` / `DELETE /api/presets` — lists, saves, and deletes named filter presets in local `.cache/state.json` (mutations same-origin protected)
 
+## Install as a Desktop / Mobile App (PWA)
+
+`ghcc` ships with a web app manifest (`/manifest.webmanifest`), macOS/iOS/Chromium app icons (`apple-touch-icon`, `any`, and `maskable` PNGs), theme-synced window titlebar colors, Dock/launcher shortcuts (_Needs You_, _To Review_, _Ready to Merge_), live `Needs You` Dock badge counts (`navigator.setAppBadge`), and tab title counts. No offline service worker is registered since `ghcc` requires live GitHub connectivity.
+
+- **Safari on macOS**: Open `ghcc` and choose **File → Add to Dock…** (re-add if you installed an earlier version before icons were added so macOS refreshes the `.app` icon).
+- **Chrome / Edge / Brave**: Click the install icon in the address bar or open **Settings → Install app**.
+- **LAN / remote hosts**: `http://localhost:4321` and `http://127.0.0.1:4321` are treated as secure contexts, so all PWA features work out of the box. When accessing `ghcc` over a LAN hostname or IP, Chromium PWA installation, desktop notifications, and Dock badges require HTTPS (for example via Caddy or Tailscale Serve in front of port `4321`).
+
 ## Troubleshooting
 
 - **Container fails healthcheck or exits immediately**: Run `docker compose logs` to see the boot-check error. The most common cause is an unset or expired `GH_TOKEN` (remember `gh` CLI is not available inside the container).

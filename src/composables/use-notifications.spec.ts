@@ -10,7 +10,7 @@ describe('useNotifications', () => {
   });
 
   it('toggles opt-in browser notifications and dispatches for notifiable events', async () => {
-    const created: Array<{ title: string; body?: string }> = [];
+    const created: Array<{ title: string; body?: string; icon?: string }> = [];
     class MockNotification {
       static permission: NotificationPermission = 'default';
       static requestPermission = vi.fn<() => Promise<NotificationPermission>>(async () => {
@@ -20,7 +20,7 @@ describe('useNotifications', () => {
       onclick: (() => void) | null = null;
       close = vi.fn<() => void>();
       constructor(title: string, opts?: NotificationOptions) {
-        created.push({ title, body: opts?.body });
+        created.push({ title, body: opts?.body, icon: opts?.icon });
       }
     }
     vi.stubGlobal('Notification', MockNotification);
@@ -62,6 +62,7 @@ describe('useNotifications', () => {
     ]);
     expect(created).toHaveLength(1);
     expect(created[0]!.title).toBe('acme/app#1 is now ready to merge');
+    expect(created[0]!.icon).toBe('/icons/icon-192.png');
 
     await api.toggleNotifications();
     expect(api.notificationMode.value).toBe('off');

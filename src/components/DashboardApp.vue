@@ -14,6 +14,9 @@
       :poll-interval-ms="pollIntervalMs"
       :resolved-theme="resolvedTheme"
       :notification-mode="notificationMode"
+      :can-install-app="canInstall"
+      :is-installing-app="isInstalling"
+      :install-status-message="installStatusMessage"
       :rate-limit="snapshot?.rateLimit"
       @refresh="fetchSnapshot(true)"
       @toggle-theme="toggleTheme"
@@ -21,6 +24,7 @@
       @open-palette="openPalette"
       @open-ship-radar="openShipRadar"
       @toggle-notifications="toggleNotifications"
+      @install-app="installApp"
     />
 
     <main class="dashboard-main">
@@ -584,8 +588,10 @@ import ReviewerLoadPanel from '@/components/ReviewerLoadPanel.vue';
 import ShipRadarDialog from '@/components/ShipRadarDialog.vue';
 import WaitingPanel from '@/components/WaitingPanel.vue';
 import WarningStrip from '@/components/WarningStrip.vue';
+import { useAppBadge } from '@/composables/use-app-badge';
 import { useDashboardState } from '@/composables/use-dashboard-state';
 import { useNotifications } from '@/composables/use-notifications';
+import { usePwaInstall } from '@/composables/use-pwa-install';
 import { useTheme } from '@/composables/use-theme';
 import {
   type BucketFilter,
@@ -738,6 +744,7 @@ async function onConfirmMerge(pr: PrView, mergeMethod: MergeMethod): Promise<voi
 
 const { resolvedTheme, toggleTheme } = useTheme();
 const { notificationMode, toggleNotifications, notifyEvents } = useNotifications();
+const { canInstall, isInstalling, installStatusMessage, installApp } = usePwaInstall();
 const recentChanges = ref<SnapshotChangeEvent[]>([]);
 let previousDiffPulls: PrView[] | null = null;
 let previousDiffFetchedAt = '';
@@ -990,6 +997,10 @@ const cursorKey = ref<string | null>(null);
 const isDesktop = ref<boolean>(true);
 
 const allPullRequests = computed<PrView[]>(() => snapshot.value?.pullRequests ?? []);
+const needsAttentionBadgeCount = computed<number>(
+  () => allPullRequests.value.filter((pr) => pr.bucket === 'needs-me' && !isPrSnoozed(pr)).length,
+);
+useAppBadge(needsAttentionBadgeCount);
 const ciOutages = computed<CiOutageAlert[]>(() => snapshot.value?.ciOutages ?? []);
 const flakyChecks = computed<FlakyCheckSummary[]>(() => snapshot.value?.flakyChecks ?? []);
 const missions = computed<SnapshotMission[]>(() => snapshot.value?.missions ?? []);

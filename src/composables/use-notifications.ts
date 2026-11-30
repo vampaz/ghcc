@@ -80,6 +80,7 @@ export function useNotifications() {
       try {
         const note = new window.Notification(evt.summary, {
           body: evt.title,
+          icon: '/icons/icon-192.png',
           tag: `ghcc-${evt.prKey}-${evt.kind}`,
         });
         if (onSelectPrKey) {

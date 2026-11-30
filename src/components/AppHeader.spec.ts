@@ -35,4 +35,31 @@ describe('AppHeader', () => {
 
     wrapper.unmount();
   });
+
+  it('shows the Install app control in settings only when install is available', async () => {
+    const baseProps = {
+      viewerLogin: 'vampaz',
+      fetchedAt: '2026-11-24T11:59:00.000Z',
+      nowMs: Date.parse('2026-11-24T12:00:00.000Z'),
+      isStale: false,
+      clientState: 'live' as const,
+      pollIntervalMs: 60000,
+      resolvedTheme: 'dark' as const,
+    };
+
+    const hiddenWrapper = mountWithDeps(AppHeader, {
+      props: { ...baseProps, canInstallApp: false },
+    });
+    expect(hiddenWrapper.find('[aria-label="Install ghcc as an app"]').exists()).toBe(false);
+    hiddenWrapper.unmount();
+
+    const visibleWrapper = mountWithDeps(AppHeader, {
+      props: { ...baseProps, canInstallApp: true },
+    });
+    const installBtn = visibleWrapper.find('[aria-label="Install ghcc as an app"]');
+    expect(installBtn.exists()).toBe(true);
+    await installBtn.trigger('click');
+    expect(visibleWrapper.emitted('installApp')).toHaveLength(1);
+    visibleWrapper.unmount();
+  });
 });
