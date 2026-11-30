@@ -198,6 +198,24 @@ test('displays reviewer load bottlenecks and highlights lightest-loaded reviewer
   await expect(loadPanel).toContainText('@leo');
   await expect(loadPanel).toContainText('2 pending');
 
+  // Filtering out acme/worker removes @leo from Reviewer Load while keeping @ana
+  await page.locator('.repo-picker-trigger').click();
+  const repoDialog = page.getByRole('dialog', { name: 'Filter repositories' });
+  await repoDialog
+    .locator('.repo-row', { hasText: 'worker' })
+    .locator('input[type="checkbox"]')
+    .uncheck();
+  await expect(loadPanel.locator('.rail-count')).toHaveText('1');
+  await expect(loadPanel).toContainText('@ana');
+  await expect(loadPanel).not.toContainText('@leo');
+
+  // Restoring all repositories brings @leo back with 2 pending reviews
+  await page.locator('#toggle-all-repos').check();
+  await page.keyboard.press('Escape');
+  await expect(loadPanel.locator('.rail-count')).toHaveText('2');
+  await expect(loadPanel).toContainText('@leo');
+  await expect(loadPanel).toContainText('2 pending');
+
   // Clicking @ana in Reviewer Load filters Action Queue to PRs awaiting @ana
   await loadPanel.locator('.load-btn', { hasText: '@ana' }).click();
   await expect(page.locator('.action-queue .pr-card')).toHaveCount(1);

@@ -1092,13 +1092,17 @@ function matchesOwnership(pr: PrView): boolean {
   return true;
 }
 
-function matchesSearchAndRepo(pr: PrView): boolean {
+function matchesRepo(pr: PrView): boolean {
   if (repoSelection.value.mode === 'none') {
     return false;
   }
   if (repoSelection.value.mode === 'subset' && !repoSelection.value.repos.includes(pr.repository)) {
     return false;
   }
+  return true;
+}
+
+function matchesSearch(pr: PrView): boolean {
   const query = q.value.trim().toLowerCase();
   if (!query) {
     return true;
@@ -1125,8 +1129,6 @@ function matchesSearchAndRepo(pr: PrView): boolean {
   );
 }
 
-const reviewerLoad = computed(() => deriveReviewerLoad(ownershipFilteredPulls.value));
-
 function onFilterByReviewer(login: string): void {
   const token = `reviewer:${login}`;
   q.value = q.value.trim().toLowerCase() === token.toLowerCase() ? '' : token;
@@ -1145,9 +1147,13 @@ const ownershipFilteredPulls = computed<PrView[]>(() =>
   allPullRequests.value.filter(matchesOwnership),
 );
 
-const filteredBasePulls = computed<PrView[]>(() =>
-  ownershipFilteredPulls.value.filter(matchesSearchAndRepo),
+const repoFilteredPulls = computed<PrView[]>(() =>
+  ownershipFilteredPulls.value.filter(matchesRepo),
 );
+
+const reviewerLoad = computed(() => deriveReviewerLoad(repoFilteredPulls.value));
+
+const filteredBasePulls = computed<PrView[]>(() => repoFilteredPulls.value.filter(matchesSearch));
 
 const scopedPulls = computed<PrView[]>(() =>
   drafts.value

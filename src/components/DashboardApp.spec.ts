@@ -3128,6 +3128,107 @@ describe('DashboardApp', () => {
     wrapper.unmount();
   });
 
+  it('scopes Reviewer Load entries and counts to active repository filters', async () => {
+    const base = makeSnapshot();
+    const snapshot = makeSnapshot({
+      pullRequests: [
+        makePrView({
+          key: 'acme/core-api#101',
+          repository: 'acme/core-api',
+          repo: 'core-api',
+          review: {
+            decision: 'required',
+            approvals: [],
+            changesRequested: [],
+            pending: ['ana', 'bob'],
+          },
+        }),
+        makePrView({
+          key: 'acme/worker#303',
+          repository: 'acme/worker',
+          repo: 'worker',
+          number: 303,
+          bucket: 'waiting',
+          review: {
+            decision: 'required',
+            approvals: [],
+            changesRequested: [],
+            pending: ['ana', 'leo'],
+          },
+        }),
+        base.pullRequests[1]!,
+      ],
+    });
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/presets') {
+        return new Response(JSON.stringify({ presets: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify(snapshot), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: '"load-repo-1"' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    // All repos selected: @ana (2 pending), @bob (1 pending), @leo (1 pending)
+    let loadPanel = wrapper.find('.reviewer-load-panel');
+    expect(loadPanel.exists()).toBe(true);
+    expect(loadPanel.find('.rail-count').text()).toBe('3');
+    expect(loadPanel.text()).toContain('@ana');
+    expect(loadPanel.text()).toContain('2 pending');
+    expect(loadPanel.text()).toContain('@bob');
+    expect(loadPanel.text()).toContain('@leo');
+
+    // Uncheck acme/worker -> @leo disappears and @ana drops to 1 pending
+    await wrapper.find('.repo-picker-trigger').trigger('click');
+    const workerCheck = wrapper
+      .findAll('.repo-row')
+      .find((r) => r.text().includes('worker'))!
+      .find<HTMLInputElement>('input[type="checkbox"]');
+    await workerCheck.setValue(false);
+    await flushPromises();
+
+    loadPanel = wrapper.find('.reviewer-load-panel');
+    expect(loadPanel.exists()).toBe(true);
+    expect(loadPanel.find('.rail-count').text()).toBe('2');
+    expect(loadPanel.text()).toContain('@ana');
+    expect(loadPanel.text()).toContain('1 pending');
+    expect(loadPanel.text()).toContain('@bob');
+    expect(loadPanel.text()).not.toContain('@leo');
+    expect(loadPanel.text()).not.toContain('2 pending');
+
+    // Clicking @ana still keeps @bob visible so the user can switch reviewers within the filtered repos
+    await loadPanel
+      .findAll('.load-btn')
+      .find((b) => b.text().includes('@ana'))!
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.reviewer-load-panel').text()).toContain('@bob');
+
+    // Clicking toggleAll while indeterminate restores all repos -> @leo returns and @ana is 2 pending
+    const toggleAll = wrapper.find<HTMLInputElement>('#toggle-all-repos');
+    await toggleAll.setValue(true);
+    await flushPromises();
+    expect(wrapper.find('.reviewer-load-panel .rail-count').text()).toBe('3');
+    expect(wrapper.find('.reviewer-load-panel').text()).toContain('@leo');
+    expect(wrapper.find('.reviewer-load-panel').text()).toContain('2 pending');
+
+    // Unchecking all repos -> Reviewer Load panel hides (0 reviewers)
+    await toggleAll.setValue(false);
+    await flushPromises();
+    expect(wrapper.find('.reviewer-load-panel').exists()).toBe(false);
+
+    wrapper.unmount();
+  });
+
   it('opens Ship / Deploy Radar dialog and renders unshipped merged PRs with risk labels', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();
