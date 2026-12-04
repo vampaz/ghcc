@@ -150,8 +150,6 @@ const readyForDraftCount = computed<number>(() => props.selectedPulls.length - d
 
 .bulk-bar-inner {
   inline-size: 100%;
-  max-inline-size: 90rem;
-  margin-inline: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

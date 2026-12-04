@@ -412,16 +412,17 @@ watch(
 
 <style scoped>
 .inspector-dialog {
-  position: fixed;
+  position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
   z-index: 40;
   display: flex;
   flex-direction: column;
-  inline-size: min(40rem, 45vw);
+  inline-size: min(40rem, 48vw);
   max-inline-size: 100%;
-  block-size: 100dvh;
-  border-left: 1px solid var(--border-strong);
+  block-size: 100%;
+  min-block-size: 0;
+  border-inline-start: 1px solid var(--border-strong);
   background-color: var(--bg-surface);
   color: var(--ink-primary);
   box-shadow: -8px 0 28px rgb(0 0 0 / 0.24);
@@ -452,6 +453,72 @@ watch(
 
 @media (prefers-reduced-motion: no-preference) {
   .inspector-dialog.open {
+    translate: 0 0;
+  }
+}
+
+@media (min-width: 1360px) {
+  .inspector-dialog {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    flex: 0 0 auto;
+    inline-size: clamp(28rem, 34vw, 48rem);
+    border-inline-start: 1px solid var(--border-subtle);
+    box-shadow: none;
+    translate: none;
+    transition: none;
+  }
+
+  .inspector-dialog:not(.open) {
+    display: none;
+  }
+
+  .inspector-dialog.open {
+    display: flex;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      translate 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .inspector-dialog.open {
+      animation: inspector-dock-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  }
+}
+
+@media (min-width: 1600px) {
+  .inspector-dialog {
+    inline-size: clamp(30rem, 36vw, 56rem);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .inspector-dialog.open {
+      animation: inspector-fade-in 120ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  }
+}
+
+@keyframes inspector-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes inspector-dock-in {
+  from {
+    opacity: 0;
+    translate: 1.25rem 0;
+  }
+  to {
+    opacity: 1;
     translate: 0 0;
   }
 }

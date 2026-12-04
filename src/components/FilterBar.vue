@@ -306,10 +306,11 @@ defineExpose({ focusSearch });
 
 <style scoped>
 .filter-bar {
+  inline-size: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.625rem;
+  gap: 0.45rem 0.6rem;
 }
 
 .filter-group {
@@ -455,7 +456,8 @@ defineExpose({ focusSearch });
 
 .search-wrap {
   position: relative;
-  flex: 1 1 10.5rem;
+  flex: 1 1 13rem;
+  max-inline-size: 24rem;
 }
 
 .search-input,
@@ -615,6 +617,7 @@ defineExpose({ focusSearch });
 
   .search-wrap {
     flex: 1 1 0;
+    max-inline-size: none;
   }
 
   .mobile-filters-toggle {

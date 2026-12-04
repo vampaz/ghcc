@@ -1,10 +1,15 @@
 <template>
-  <section class="kpi-strip" aria-label="Pull request summary metrics">
+  <section
+    class="kpi-strip"
+    :class="{ 'is-header': variant === 'header' }"
+    aria-label="Pull request summary metrics"
+  >
     <button
       type="button"
       class="kpi-tile"
       :class="{ active: activeBucket === 'needs-me' }"
       :aria-pressed="activeBucket === 'needs-me'"
+      :title="`Needs You: ${needsMeCount} (${needsCiOrConflict} CI/conf · ${needsReview} rev${snoozedNeedsMeCount > 0 ? ` · +${snoozedNeedsMeCount} snoozed` : ''})`"
       @click="$emit('selectBucket', activeBucket === 'needs-me' ? '' : 'needs-me')"
     >
       <span class="kpi-label">Needs You</span>
@@ -22,6 +27,7 @@
       class="kpi-tile"
       :class="{ active: activeBucket === 'ready' }"
       :aria-pressed="activeBucket === 'ready'"
+      :title="`Ready to Merge: ${readyCount} (${readySubLabel})`"
       @click="$emit('selectBucket', activeBucket === 'ready' ? '' : 'ready')"
     >
       <span class="kpi-label">Ready to Merge</span>
@@ -36,6 +42,7 @@
       class="kpi-tile"
       :class="{ active: activeBucket === 'waiting' }"
       :aria-pressed="activeBucket === 'waiting'"
+      :title="`Waiting on Others: ${waitingCount} (${waitingCount > 0 ? `oldest ${oldestWaitingLabel}` : 'none waiting'})`"
       @click="$emit('selectBucket', activeBucket === 'waiting' ? '' : 'waiting')"
     >
       <span class="kpi-label">Waiting on Others</span>
@@ -52,6 +59,7 @@
       class="kpi-tile"
       :class="{ active: activeBucket === 'ci-failing' }"
       :aria-pressed="activeBucket === 'ci-failing'"
+      :title="`CI Health: ${ciStats.passPct}% (${ciStats.failing} fail · ${ciStats.pending} pend)`"
       @click="$emit('selectBucket', activeBucket === 'ci-failing' ? '' : 'ci-failing')"
     >
       <span class="kpi-label">CI Health</span>
@@ -87,12 +95,14 @@ interface Props {
   nowMs?: number;
   waitingIncludesTeam?: boolean;
   snoozedNeedsMeCount?: number;
+  variant?: 'default' | 'header';
 }
 
 const props = withDefaults(defineProps<Props>(), {
   nowMs: () => Date.now(),
   waitingIncludesTeam: false,
   snoozedNeedsMeCount: 0,
+  variant: 'default',
 });
 
 defineEmits<{
@@ -301,25 +311,101 @@ const ciStats = computed(() => {
   background-color: var(--accent-red);
 }
 
+.kpi-strip.is-header {
+  gap: 0.45rem;
+}
+
+.kpi-strip.is-header .kpi-tile {
+  min-block-size: 2.6rem;
+  padding: 0.3rem 0.625rem;
+  gap: 0.14rem;
+  border-radius: 0.42rem;
+  background-color: var(--bg-surface-muted);
+}
+
+.kpi-strip.is-header .kpi-tile:hover {
+  background-color: var(--bg-surface-hover);
+}
+
+.kpi-strip.is-header .kpi-tile.active {
+  border-color: var(--accent-blue);
+  background-color: var(--accent-blue-bg);
+}
+
+.kpi-strip.is-header .kpi-label {
+  font-size: 0.64rem;
+  line-height: 1.15;
+  letter-spacing: 0.055em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-inline-size: 100%;
+}
+
+.kpi-strip.is-header .kpi-main {
+  gap: 0.35rem;
+  min-inline-size: 0;
+}
+
+.kpi-strip.is-header .kpi-health-col {
+  gap: 0.2rem;
+}
+
+.kpi-strip.is-header .kpi-health-top {
+  gap: 0.35rem;
+  min-inline-size: 0;
+}
+
+.kpi-strip.is-header .kpi-value {
+  font-size: 1.05rem;
+  line-height: 1.05;
+  flex: 0 0 auto;
+}
+
+.kpi-strip.is-header .kpi-sub {
+  font-size: 0.7rem;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-strip.is-header .ci-bar {
+  block-size: 0.22rem;
+  background-color: color-mix(in srgb, var(--border-subtle) 75%, transparent);
+}
+
+@container header-kpis (max-width: 38rem) {
+  .kpi-strip.is-header .kpi-sub {
+    display: none;
+  }
+
+  .kpi-strip.is-header .kpi-tile {
+    padding-inline: 0.5rem;
+  }
+}
+
 @media (max-width: 1023px) {
-  .kpi-strip {
+  .kpi-strip:not(.is-header) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 639px) {
   .kpi-strip {
-    gap: 0.5rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
   }
 
-  .kpi-tile {
-    min-height: 3.4rem;
-    padding: 0.5rem 0.625rem;
-    gap: 0.25rem;
+  .kpi-tile,
+  .kpi-strip.is-header .kpi-tile {
+    min-block-size: 3.1rem;
+    padding: 0.42rem 0.55rem;
+    gap: 0.2rem;
   }
 
-  .kpi-label {
-    font-size: 0.65rem;
+  .kpi-label,
+  .kpi-strip.is-header .kpi-label {
+    font-size: 0.64rem;
     letter-spacing: 0.05em;
   }
 
@@ -329,11 +415,14 @@ const ciStats = computed(() => {
     gap: 0.15rem 0.35rem;
   }
 
-  .kpi-value {
-    font-size: 1.15rem;
+  .kpi-value,
+  .kpi-strip.is-header .kpi-value {
+    font-size: 1.05rem;
   }
 
-  .kpi-sub {
+  .kpi-sub,
+  .kpi-strip.is-header .kpi-sub {
+    display: inline;
     font-size: 0.68rem;
     white-space: normal;
     line-height: 1.2;

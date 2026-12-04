@@ -25,28 +25,10 @@
       @open-ship-radar="openShipRadar"
       @toggle-notifications="toggleNotifications"
       @install-app="installApp"
-    />
-
-    <main class="dashboard-main">
-      <div class="dashboard-controls">
-        <WarningStrip
-          :server-state="snapshot?.state"
-          :warnings="snapshot?.warnings"
-          :offline-message="offlineMessage"
-          :refresh-cooldown-notice="refreshCooldownNotice"
-          :graphql-rate-limit="snapshot?.rateLimit.graphql"
-          :now-ms="nowMs"
-          @retry="fetchSnapshot(true)"
-        />
-
-        <CiOutageBanner
-          :outages="ciOutages"
-          :dismissed-signatures="dismissedOutageSignatures"
-          @filter-outage="onFilterOutage"
-          @dismiss="onDismissOutage"
-        />
-
+    >
+      <template #kpis>
         <KpiStrip
+          variant="header"
           :pull-requests="activeScopedPulls"
           :active-bucket="bucket"
           :now-ms="nowMs"
@@ -54,7 +36,9 @@
           :snoozed-needs-me-count="snoozedNeedsMeCount"
           @select-bucket="onSelectBucket"
         />
+      </template>
 
+      <template #toolbar>
         <FilterBar
           ref="filterBarRef"
           :view="view"
@@ -86,230 +70,123 @@
           @delete-preset="onDeletePreset"
           @clear="resetFilters"
         />
+      </template>
+    </AppHeader>
 
-        <RecentChangesStrip
-          :events="recentChanges"
-          @select-pr-key="onSelectPrByKey"
-          @clear="clearRecentChanges"
-        />
-      </div>
+    <div class="workspace-body">
+      <main class="dashboard-main">
+        <div class="dashboard-banners">
+          <WarningStrip
+            :server-state="snapshot?.state"
+            :warnings="snapshot?.warnings"
+            :offline-message="offlineMessage"
+            :refresh-cooldown-notice="refreshCooldownNotice"
+            :graphql-rate-limit="snapshot?.rateLimit.graphql"
+            :now-ms="nowMs"
+            @retry="fetchSnapshot(true)"
+          />
 
-      <div
-        v-if="showWaitingRail"
-        class="mobile-section-switcher"
-        role="group"
-        aria-label="Dashboard sections"
-      >
-        <button
-          type="button"
-          class="mobile-section-btn"
-          :class="{ active: mobileSection === 'queue' }"
-          :aria-pressed="mobileSection === 'queue' ? 'true' : 'false'"
-          @click="mobileSection = 'queue'"
-        >
-          <span>Queue</span>
-          <span class="mobile-section-count mono-num">{{ primaryQueuePulls.length }}</span>
-        </button>
-        <button
-          type="button"
-          class="mobile-section-btn"
-          :class="{ active: mobileSection === 'ready-waiting' }"
-          :aria-pressed="mobileSection === 'ready-waiting' ? 'true' : 'false'"
-          @click="mobileSection = 'ready-waiting'"
-        >
-          <span>Ready &amp; Wait</span>
-          <span
-            class="mobile-section-count mono-num"
-            :class="{ ready: readyPullRequests.length > 0 }"
-          >
-            {{ readyPullRequests.length + waitingPullRequests.length }}
-          </span>
-        </button>
-        <button
-          type="button"
-          class="mobile-section-btn"
-          :class="{ active: mobileSection === 'reviewers' }"
-          :aria-pressed="mobileSection === 'reviewers' ? 'true' : 'false'"
-          @click="mobileSection = 'reviewers'"
-        >
-          <span>Reviewers</span>
-          <span class="mobile-section-count mono-num">{{ reviewerLoad.entries.length }}</span>
-        </button>
-      </div>
+          <CiOutageBanner
+            :outages="ciOutages"
+            :dismissed-signatures="dismissedOutageSignatures"
+            @filter-outage="onFilterOutage"
+            @dismiss="onDismissOutage"
+          />
 
-      <div
-        class="dashboard-grid"
-        :class="{ 'single-column': !showWaitingRail }"
-        :data-mobile-section="showWaitingRail ? mobileSection : 'queue'"
-      >
-        <ActionQueue
-          :pull-requests="primaryQueuePulls"
-          :selected-key="activeKey"
-          :checked-keys="checkedKeys"
-          :now-ms="nowMs"
-          :is-loading="clientState === 'initializing' && !snapshot"
-          :active-bucket="bucket"
-          :has-filters="hasActiveFilters"
-          :has-search-query="q.trim().length > 0"
-          :show-snoozed="snoozed"
-          :snoozed-count="snoozedPullRequests.length"
-          :ready-count="readyPullRequests.length"
-          :waiting-count="waitingPullRequests.length"
-          :total-open-count="allPullRequests.length"
-          :group-by-mission="groupByMission"
-          :missions="missions"
-          :sync-states="syncStates"
-          :draft-states="draftStates"
-          :merge-states="mergeStates"
-          :repo-labels-states="repoLabelsStates"
-          :label-states="labelStates"
-          :rerun-states="rerunStates"
-          :triage-states="triageStates"
-          :shared-ci-by-key="sharedCiByKey"
-          :recent-change-by-key="recentChangeByKey"
-          @select="onSelectPr"
-          @toggle-check="onToggleCheck"
-          @sync="syncPullRequest"
-          @rerun-checks="rerunPullChecks"
-          @toggle-draft="togglePullDraft"
-          @request-merge="openMergeConfirm"
-          @load-labels="onLoadLabels"
-          @retry-load-labels="onRetryLoadLabels"
-          @update-labels="updatePullLabels"
-          @toggle-pin="onTogglePin"
-          @snooze="onSnoozePr"
-          @unsnooze="onUnsnoozePr"
-          @show-snoozed="snoozed = true"
-          @select-bucket="onSelectBucket"
-        >
-          <template #inline-inspector="{ pr }">
-            <PrInspector
-              v-if="!isDesktop && inspector.key === pr.key"
-              mode="inline"
-              :pr="pr"
-              :inspector="inspector"
-              :now-ms="nowMs"
-              :viewer-login="snapshot?.viewer.login"
-              :resolved-theme="resolvedTheme"
-              :sync-state="syncStates[pr.key]"
-              :draft-state="draftStates[pr.key]"
-              :auto-merge-state="autoMergeStates[pr.key]"
-              :merge-state="mergeStates[pr.key]"
-              :repo-labels-state="repoLabelsStates[pr.repository]"
-              :label-state="labelStates[pr.key]"
-              :rerun-state="rerunStates[pr.key]"
-              :check-summary-states="checkSummaryStates"
-              :triage-state="triageStates[pr.key]"
-              :review-submit-state="reviewSubmitStates[pr.key]"
-              :thread-action-states="threadActionStates"
-              :repo-reviewers-state="repoReviewersStates[pr.repository]"
-              :pr-reviewers-state="prReviewersStates[pr.key]"
-              :reviewer-load-by-login="reviewerLoad.loadByLogin"
-              :flaky-checks="flakyChecks"
-              :mission-siblings="missionSiblingsFor(pr)"
-              @close="closeInspector"
-              @retry="openInspector"
-              @sync="syncPullRequest"
-              @rerun-checks="rerunPullChecks"
-              @load-check-summary="loadCheckSummary"
-              @toggle-pin="onTogglePin"
-              @snooze="onSnoozePr"
-              @unsnooze="onUnsnoozePr"
-              @submit-review="submitPullReview"
-              @reply-thread="replyToPullThread"
-              @resolve-thread="togglePullThreadResolved"
-              @load-reviewers="onLoadReviewers"
-              @retry-load-reviewers="onRetryLoadReviewers"
-              @update-reviewers="updatePullReviewers"
-              @toggle-draft="togglePullDraft"
-              @toggle-auto-merge="togglePullAutoMerge"
-              @request-merge="openMergeConfirm"
-              @load-labels="onLoadLabels"
-              @retry-load-labels="onRetryLoadLabels"
-              @update-labels="updatePullLabels"
-              @open-mermaid="openMermaidFullscreen(pr, $event)"
-              @select-pr="onSelectPr"
-              @select-pr-key="onSelectPrByKey"
-            />
-          </template>
-        </ActionQueue>
+          <RecentChangesStrip
+            :events="recentChanges"
+            @select-pr-key="onSelectPrByKey"
+            @clear="clearRecentChanges"
+          />
+        </div>
 
-        <aside
+        <div
           v-if="showWaitingRail"
-          class="context-rail app-scroll"
-          aria-label="Ready and waiting queues"
+          class="mobile-section-switcher"
+          role="group"
+          aria-label="Dashboard sections"
         >
-          <ReadyPanel
-            class="rail-ready-waiting"
-            :pull-requests="readyPullRequests"
-            :selected-key="activeKey"
-            :now-ms="nowMs"
-            :merge-states="mergeStates"
-            @select="onSelectPr"
-            @request-merge="openMergeConfirm"
+          <button
+            type="button"
+            class="mobile-section-btn"
+            :class="{ active: mobileSection === 'queue' }"
+            :aria-pressed="mobileSection === 'queue' ? 'true' : 'false'"
+            @click="mobileSection = 'queue'"
           >
-            <template #inline-inspector="{ pr }">
-              <PrInspector
-                v-if="!isDesktop && inspector.key === pr.key"
-                mode="inline"
-                :pr="pr"
-                :inspector="inspector"
-                :now-ms="nowMs"
-                :viewer-login="snapshot?.viewer.login"
-                :resolved-theme="resolvedTheme"
-                :sync-state="syncStates[pr.key]"
-                :draft-state="draftStates[pr.key]"
-                :auto-merge-state="autoMergeStates[pr.key]"
-                :merge-state="mergeStates[pr.key]"
-                :repo-labels-state="repoLabelsStates[pr.repository]"
-                :label-state="labelStates[pr.key]"
-                :rerun-state="rerunStates[pr.key]"
-                :check-summary-states="checkSummaryStates"
-                :triage-state="triageStates[pr.key]"
-                :review-submit-state="reviewSubmitStates[pr.key]"
-                :thread-action-states="threadActionStates"
-                :repo-reviewers-state="repoReviewersStates[pr.repository]"
-                :pr-reviewers-state="prReviewersStates[pr.key]"
-                :reviewer-load-by-login="reviewerLoad.loadByLogin"
-                :flaky-checks="flakyChecks"
-                :mission-siblings="missionSiblingsFor(pr)"
-                @close="closeInspector"
-                @retry="openInspector"
-                @sync="syncPullRequest"
-                @rerun-checks="rerunPullChecks"
-                @load-check-summary="loadCheckSummary"
-                @toggle-pin="onTogglePin"
-                @snooze="onSnoozePr"
-                @unsnooze="onUnsnoozePr"
-                @submit-review="submitPullReview"
-                @reply-thread="replyToPullThread"
-                @resolve-thread="togglePullThreadResolved"
-                @load-reviewers="onLoadReviewers"
-                @retry-load-reviewers="onRetryLoadReviewers"
-                @update-reviewers="updatePullReviewers"
-                @toggle-draft="togglePullDraft"
-                @toggle-auto-merge="togglePullAutoMerge"
-                @request-merge="openMergeConfirm"
-                @load-labels="onLoadLabels"
-                @retry-load-labels="onRetryLoadLabels"
-                @update-labels="updatePullLabels"
-                @open-mermaid="openMermaidFullscreen(pr, $event)"
-                @select-pr="onSelectPr"
-                @select-pr-key="onSelectPrByKey"
-              />
-            </template>
-          </ReadyPanel>
+            <span>Queue</span>
+            <span class="mobile-section-count mono-num">{{ primaryQueuePulls.length }}</span>
+          </button>
+          <button
+            type="button"
+            class="mobile-section-btn"
+            :class="{ active: mobileSection === 'ready-waiting' }"
+            :aria-pressed="mobileSection === 'ready-waiting' ? 'true' : 'false'"
+            @click="mobileSection = 'ready-waiting'"
+          >
+            <span>Ready &amp; Wait</span>
+            <span
+              class="mobile-section-count mono-num"
+              :class="{ ready: readyPullRequests.length > 0 }"
+            >
+              {{ readyPullRequests.length + waitingPullRequests.length }}
+            </span>
+          </button>
+          <button
+            type="button"
+            class="mobile-section-btn"
+            :class="{ active: mobileSection === 'reviewers' }"
+            :aria-pressed="mobileSection === 'reviewers' ? 'true' : 'false'"
+            @click="mobileSection = 'reviewers'"
+          >
+            <span>Reviewers</span>
+            <span class="mobile-section-count mono-num">{{ reviewerLoad.entries.length }}</span>
+          </button>
+        </div>
 
-          <WaitingPanel
-            class="rail-ready-waiting"
-            :pull-requests="waitingPullRequests"
+        <div
+          class="dashboard-grid"
+          :class="{ 'single-column': !showWaitingRail }"
+          :data-mobile-section="showWaitingRail ? mobileSection : 'queue'"
+        >
+          <ActionQueue
+            :pull-requests="primaryQueuePulls"
             :selected-key="activeKey"
+            :checked-keys="checkedKeys"
             :now-ms="nowMs"
+            :is-loading="clientState === 'initializing' && !snapshot"
+            :active-bucket="bucket"
+            :has-filters="hasActiveFilters"
+            :has-search-query="q.trim().length > 0"
+            :show-snoozed="snoozed"
+            :snoozed-count="snoozedPullRequests.length"
+            :ready-count="readyPullRequests.length"
+            :waiting-count="waitingPullRequests.length"
+            :total-open-count="allPullRequests.length"
+            :group-by-mission="groupByMission"
+            :missions="missions"
             :sync-states="syncStates"
             :draft-states="draftStates"
+            :merge-states="mergeStates"
+            :repo-labels-states="repoLabelsStates"
+            :label-states="labelStates"
+            :rerun-states="rerunStates"
+            :triage-states="triageStates"
+            :shared-ci-by-key="sharedCiByKey"
+            :recent-change-by-key="recentChangeByKey"
             @select="onSelectPr"
+            @toggle-check="onToggleCheck"
             @sync="syncPullRequest"
+            @rerun-checks="rerunPullChecks"
             @toggle-draft="togglePullDraft"
+            @request-merge="openMergeConfirm"
+            @load-labels="onLoadLabels"
+            @retry-load-labels="onRetryLoadLabels"
+            @update-labels="updatePullLabels"
+            @toggle-pin="onTogglePin"
+            @snooze="onSnoozePr"
+            @unsnooze="onUnsnoozePr"
+            @show-snoozed="snoozed = true"
+            @select-bucket="onSelectBucket"
           >
             <template #inline-inspector="{ pr }">
               <PrInspector
@@ -361,17 +238,212 @@
                 @select-pr-key="onSelectPrByKey"
               />
             </template>
-          </WaitingPanel>
+          </ActionQueue>
 
-          <ReviewerLoadPanel
-            class="rail-reviewers"
-            :entries="reviewerLoad.entries"
-            :active-query="q"
-            @filter-reviewer="onFilterByReviewer"
-          />
-        </aside>
-      </div>
-    </main>
+          <aside
+            v-if="showWaitingRail"
+            class="context-rail app-scroll"
+            aria-label="Ready and waiting queues"
+          >
+            <ReadyPanel
+              class="rail-ready-waiting"
+              :pull-requests="readyPullRequests"
+              :selected-key="activeKey"
+              :now-ms="nowMs"
+              :merge-states="mergeStates"
+              @select="onSelectPr"
+              @request-merge="openMergeConfirm"
+            >
+              <template #inline-inspector="{ pr }">
+                <PrInspector
+                  v-if="!isDesktop && inspector.key === pr.key"
+                  mode="inline"
+                  :pr="pr"
+                  :inspector="inspector"
+                  :now-ms="nowMs"
+                  :viewer-login="snapshot?.viewer.login"
+                  :resolved-theme="resolvedTheme"
+                  :sync-state="syncStates[pr.key]"
+                  :draft-state="draftStates[pr.key]"
+                  :auto-merge-state="autoMergeStates[pr.key]"
+                  :merge-state="mergeStates[pr.key]"
+                  :repo-labels-state="repoLabelsStates[pr.repository]"
+                  :label-state="labelStates[pr.key]"
+                  :rerun-state="rerunStates[pr.key]"
+                  :check-summary-states="checkSummaryStates"
+                  :triage-state="triageStates[pr.key]"
+                  :review-submit-state="reviewSubmitStates[pr.key]"
+                  :thread-action-states="threadActionStates"
+                  :repo-reviewers-state="repoReviewersStates[pr.repository]"
+                  :pr-reviewers-state="prReviewersStates[pr.key]"
+                  :reviewer-load-by-login="reviewerLoad.loadByLogin"
+                  :flaky-checks="flakyChecks"
+                  :mission-siblings="missionSiblingsFor(pr)"
+                  @close="closeInspector"
+                  @retry="openInspector"
+                  @sync="syncPullRequest"
+                  @rerun-checks="rerunPullChecks"
+                  @load-check-summary="loadCheckSummary"
+                  @toggle-pin="onTogglePin"
+                  @snooze="onSnoozePr"
+                  @unsnooze="onUnsnoozePr"
+                  @submit-review="submitPullReview"
+                  @reply-thread="replyToPullThread"
+                  @resolve-thread="togglePullThreadResolved"
+                  @load-reviewers="onLoadReviewers"
+                  @retry-load-reviewers="onRetryLoadReviewers"
+                  @update-reviewers="updatePullReviewers"
+                  @toggle-draft="togglePullDraft"
+                  @toggle-auto-merge="togglePullAutoMerge"
+                  @request-merge="openMergeConfirm"
+                  @load-labels="onLoadLabels"
+                  @retry-load-labels="onRetryLoadLabels"
+                  @update-labels="updatePullLabels"
+                  @open-mermaid="openMermaidFullscreen(pr, $event)"
+                  @select-pr="onSelectPr"
+                  @select-pr-key="onSelectPrByKey"
+                />
+              </template>
+            </ReadyPanel>
+
+            <WaitingPanel
+              class="rail-ready-waiting"
+              :pull-requests="waitingPullRequests"
+              :selected-key="activeKey"
+              :now-ms="nowMs"
+              :sync-states="syncStates"
+              :draft-states="draftStates"
+              @select="onSelectPr"
+              @sync="syncPullRequest"
+              @toggle-draft="togglePullDraft"
+            >
+              <template #inline-inspector="{ pr }">
+                <PrInspector
+                  v-if="!isDesktop && inspector.key === pr.key"
+                  mode="inline"
+                  :pr="pr"
+                  :inspector="inspector"
+                  :now-ms="nowMs"
+                  :viewer-login="snapshot?.viewer.login"
+                  :resolved-theme="resolvedTheme"
+                  :sync-state="syncStates[pr.key]"
+                  :draft-state="draftStates[pr.key]"
+                  :auto-merge-state="autoMergeStates[pr.key]"
+                  :merge-state="mergeStates[pr.key]"
+                  :repo-labels-state="repoLabelsStates[pr.repository]"
+                  :label-state="labelStates[pr.key]"
+                  :rerun-state="rerunStates[pr.key]"
+                  :check-summary-states="checkSummaryStates"
+                  :triage-state="triageStates[pr.key]"
+                  :review-submit-state="reviewSubmitStates[pr.key]"
+                  :thread-action-states="threadActionStates"
+                  :repo-reviewers-state="repoReviewersStates[pr.repository]"
+                  :pr-reviewers-state="prReviewersStates[pr.key]"
+                  :reviewer-load-by-login="reviewerLoad.loadByLogin"
+                  :flaky-checks="flakyChecks"
+                  :mission-siblings="missionSiblingsFor(pr)"
+                  @close="closeInspector"
+                  @retry="openInspector"
+                  @sync="syncPullRequest"
+                  @rerun-checks="rerunPullChecks"
+                  @load-check-summary="loadCheckSummary"
+                  @toggle-pin="onTogglePin"
+                  @snooze="onSnoozePr"
+                  @unsnooze="onUnsnoozePr"
+                  @submit-review="submitPullReview"
+                  @reply-thread="replyToPullThread"
+                  @resolve-thread="togglePullThreadResolved"
+                  @load-reviewers="onLoadReviewers"
+                  @retry-load-reviewers="onRetryLoadReviewers"
+                  @update-reviewers="updatePullReviewers"
+                  @toggle-draft="togglePullDraft"
+                  @toggle-auto-merge="togglePullAutoMerge"
+                  @request-merge="openMergeConfirm"
+                  @load-labels="onLoadLabels"
+                  @retry-load-labels="onRetryLoadLabels"
+                  @update-labels="updatePullLabels"
+                  @open-mermaid="openMermaidFullscreen(pr, $event)"
+                  @select-pr="onSelectPr"
+                  @select-pr-key="onSelectPrByKey"
+                />
+              </template>
+            </WaitingPanel>
+
+            <ReviewerLoadPanel
+              class="rail-reviewers"
+              :entries="reviewerLoad.entries"
+              :active-query="q"
+              @filter-reviewer="onFilterByReviewer"
+            />
+          </aside>
+        </div>
+      </main>
+
+      <PrInspector
+        v-if="isDesktop"
+        mode="dialog"
+        :pr="selectedPr"
+        :inspector="inspector"
+        :now-ms="nowMs"
+        :viewer-login="snapshot?.viewer.login"
+        :resolved-theme="resolvedTheme"
+        :sync-state="selectedPr ? syncStates[selectedPr.key] : undefined"
+        :draft-state="selectedPr ? draftStates[selectedPr.key] : undefined"
+        :auto-merge-state="selectedPr ? autoMergeStates[selectedPr.key] : undefined"
+        :merge-state="selectedPr ? mergeStates[selectedPr.key] : undefined"
+        :repo-labels-state="selectedPr ? repoLabelsStates[selectedPr.repository] : undefined"
+        :label-state="selectedPr ? labelStates[selectedPr.key] : undefined"
+        :rerun-state="selectedPr ? rerunStates[selectedPr.key] : undefined"
+        :check-summary-states="checkSummaryStates"
+        :triage-state="selectedPr ? triageStates[selectedPr.key] : undefined"
+        :review-submit-state="selectedPr ? reviewSubmitStates[selectedPr.key] : undefined"
+        :thread-action-states="threadActionStates"
+        :repo-reviewers-state="selectedPr ? repoReviewersStates[selectedPr.repository] : undefined"
+        :pr-reviewers-state="selectedPr ? prReviewersStates[selectedPr.key] : undefined"
+        :reviewer-load-by-login="reviewerLoad.loadByLogin"
+        :flaky-checks="flakyChecks"
+        :mission-siblings="missionSiblingsFor(selectedPr)"
+        @close="closeInspector"
+        @retry="openInspector"
+        @sync="syncPullRequest"
+        @rerun-checks="rerunPullChecks"
+        @load-check-summary="loadCheckSummary"
+        @toggle-pin="onTogglePin"
+        @snooze="onSnoozePr"
+        @unsnooze="onUnsnoozePr"
+        @submit-review="submitPullReview"
+        @reply-thread="replyToPullThread"
+        @resolve-thread="togglePullThreadResolved"
+        @load-reviewers="onLoadReviewers"
+        @retry-load-reviewers="onRetryLoadReviewers"
+        @update-reviewers="updatePullReviewers"
+        @toggle-draft="togglePullDraft"
+        @toggle-auto-merge="togglePullAutoMerge"
+        @request-merge="openMergeConfirm"
+        @load-labels="onLoadLabels"
+        @retry-load-labels="onRetryLoadLabels"
+        @update-labels="updatePullLabels"
+        @open-mermaid="openMermaidFullscreen(selectedPr, $event)"
+        @select-pr="onSelectPr"
+        @select-pr-key="onSelectPrByKey"
+      />
+
+      <aside
+        v-if="isDesktop && inspector.status === 'closed'"
+        class="inspector-placeholder"
+        aria-label="Pull request details panel"
+      >
+        <div class="inspector-placeholder-inner">
+          <p class="inspector-placeholder-title">No pull request selected</p>
+          <p class="inspector-placeholder-hint">
+            Select a pull request from the left to inspect checks, reviews, overlaps, and timeline.
+          </p>
+          <p class="inspector-placeholder-keys">
+            <kbd>j</kbd> / <kbd>k</kbd> navigate · <kbd>Enter</kbd> inspect · <kbd>Esc</kbd> close
+          </p>
+        </div>
+      </aside>
+    </div>
 
     <BulkActionBar
       :selected-pulls="selectedBulkPulls"
@@ -484,55 +556,6 @@
         </span>
       </div>
     </footer>
-
-    <PrInspector
-      v-if="isDesktop"
-      mode="dialog"
-      :pr="selectedPr"
-      :inspector="inspector"
-      :now-ms="nowMs"
-      :viewer-login="snapshot?.viewer.login"
-      :resolved-theme="resolvedTheme"
-      :sync-state="selectedPr ? syncStates[selectedPr.key] : undefined"
-      :draft-state="selectedPr ? draftStates[selectedPr.key] : undefined"
-      :auto-merge-state="selectedPr ? autoMergeStates[selectedPr.key] : undefined"
-      :merge-state="selectedPr ? mergeStates[selectedPr.key] : undefined"
-      :repo-labels-state="selectedPr ? repoLabelsStates[selectedPr.repository] : undefined"
-      :label-state="selectedPr ? labelStates[selectedPr.key] : undefined"
-      :rerun-state="selectedPr ? rerunStates[selectedPr.key] : undefined"
-      :check-summary-states="checkSummaryStates"
-      :triage-state="selectedPr ? triageStates[selectedPr.key] : undefined"
-      :review-submit-state="selectedPr ? reviewSubmitStates[selectedPr.key] : undefined"
-      :thread-action-states="threadActionStates"
-      :repo-reviewers-state="selectedPr ? repoReviewersStates[selectedPr.repository] : undefined"
-      :pr-reviewers-state="selectedPr ? prReviewersStates[selectedPr.key] : undefined"
-      :reviewer-load-by-login="reviewerLoad.loadByLogin"
-      :flaky-checks="flakyChecks"
-      :mission-siblings="missionSiblingsFor(selectedPr)"
-      @close="closeInspector"
-      @retry="openInspector"
-      @sync="syncPullRequest"
-      @rerun-checks="rerunPullChecks"
-      @load-check-summary="loadCheckSummary"
-      @toggle-pin="onTogglePin"
-      @snooze="onSnoozePr"
-      @unsnooze="onUnsnoozePr"
-      @submit-review="submitPullReview"
-      @reply-thread="replyToPullThread"
-      @resolve-thread="togglePullThreadResolved"
-      @load-reviewers="onLoadReviewers"
-      @retry-load-reviewers="onRetryLoadReviewers"
-      @update-reviewers="updatePullReviewers"
-      @toggle-draft="togglePullDraft"
-      @toggle-auto-merge="togglePullAutoMerge"
-      @request-merge="openMergeConfirm"
-      @load-labels="onLoadLabels"
-      @retry-load-labels="onRetryLoadLabels"
-      @update-labels="updatePullLabels"
-      @open-mermaid="openMermaidFullscreen(selectedPr, $event)"
-      @select-pr="onSelectPr"
-      @select-pr-key="onSelectPrByKey"
-    />
 
     <MergeConfirmDialog
       :open="mergeConfirm.status === 'open'"
@@ -1726,7 +1749,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 const PROTECTED_INSPECTOR_SELECTOR =
-  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .reviewer-load-panel, .ship-radar-dialog, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .card-actions-popover, .header-settings-popover, .shortcuts-popover, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn';
+  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .reviewer-load-panel, .filter-bar, .kpi-strip, .ship-radar-dialog, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .card-actions-popover, .header-settings-popover, .shortcuts-popover, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn';
 let lastPointerDownProtected = false;
 
 function isProtectedInspectorTarget(target: EventTarget | null): boolean {
@@ -1961,24 +1984,37 @@ onUnmounted(() => {
   flex: 0 0 auto;
 }
 
-.dashboard-main {
+.workspace-body {
+  position: relative;
   flex: 1 1 auto;
   min-block-size: 0;
   inline-size: 100%;
-  max-inline-size: 90rem;
-  margin-inline: auto;
-  padding: 0.875rem 1.25rem 0;
   display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
   overflow: clip;
 }
 
-.dashboard-controls {
-  flex: 0 0 auto;
+.dashboard-main {
+  container: dashboard-main / inline-size;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  inline-size: 100%;
+  padding: 0.75rem 1.25rem 0;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  overflow: clip;
+}
+
+.dashboard-banners {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.dashboard-banners:not(:has(> *)) {
+  display: none;
 }
 
 .mobile-section-switcher {
@@ -2040,7 +2076,7 @@ onUnmounted(() => {
   flex: 1 1 auto;
   min-block-size: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(18rem, 1fr);
+  grid-template-columns: minmax(0, 1.8fr) minmax(18rem, 1fr);
   grid-template-rows: minmax(0, 1fr);
   align-items: stretch;
   gap: 1rem;
@@ -2049,6 +2085,16 @@ onUnmounted(() => {
 
 .dashboard-grid.single-column {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.dashboard-grid.single-column > :deep(.action-queue) {
+  max-inline-size: 68rem;
+}
+
+@container dashboard-main (min-width: 82rem) {
+  .dashboard-grid:not(.single-column) {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 32rem);
+  }
 }
 
 .context-rail {
@@ -2061,6 +2107,66 @@ onUnmounted(() => {
   padding-inline-end: 0.25rem;
 }
 
+.inspector-placeholder {
+  display: none;
+}
+
+@media (min-width: 1600px) {
+  .inspector-placeholder {
+    flex: 0 0 clamp(30rem, 36vw, 56rem);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    border-inline-start: 1px solid var(--border-subtle);
+    background-color: color-mix(in srgb, var(--bg-surface) 45%, var(--bg-canvas));
+  }
+
+  .inspector-placeholder-inner {
+    max-inline-size: 22rem;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .inspector-placeholder-title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+  }
+
+  .inspector-placeholder-hint {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--ink-muted);
+  }
+
+  .inspector-placeholder-keys {
+    margin: 0.25rem 0 0;
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+  }
+
+  .inspector-placeholder-keys kbd {
+    padding: 0.06rem 0.32rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface-muted);
+    color: var(--ink-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+  }
+}
+
 .app-footer {
   border-top: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
@@ -2069,8 +2175,6 @@ onUnmounted(() => {
 
 .app-footer-inner {
   inline-size: 100%;
-  max-inline-size: 90rem;
-  margin-inline: auto;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -2274,9 +2378,18 @@ onUnmounted(() => {
 }
 
 @media (max-width: 767px) {
+  .dashboard-shell {
+    block-size: auto;
+    min-block-size: 100dvh;
+    overflow: visible;
+  }
+
+  .workspace-body {
+    overflow: visible;
+  }
+
   .dashboard-main {
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow: visible;
     padding: 0.75rem max(0.875rem, env(safe-area-inset-right, 0px))
       max(1.25rem, env(safe-area-inset-bottom, 0px)) max(0.875rem, env(safe-area-inset-left, 0px));
     scroll-padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));

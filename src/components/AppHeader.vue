@@ -1,278 +1,297 @@
 <template>
   <header class="app-header">
-    <div class="header-left">
-      <div class="brand-group">
-        <span class="brand-mark" aria-hidden="true">
-          <CarbonIcon name="terminal" :size="16" />
+    <div class="header-primary" :class="{ 'has-kpis': Boolean($slots.kpis) }">
+      <div class="header-left">
+        <div class="brand-group">
+          <span class="brand-mark" aria-hidden="true">
+            <CarbonIcon name="terminal" :size="16" />
+          </span>
+          <span class="brand-name">ghcc</span>
+        </div>
+
+        <span class="status-pill" :data-tone="statusTone">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>{{ viewerLogin ? `@${viewerLogin}` : 'connecting' }}</span>
         </span>
-        <span class="brand-name">ghcc</span>
+
+        <div class="freshness-pill tabular" :data-state="freshnessState" :title="freshnessTitle">
+          <progress
+            v-if="isRefreshing"
+            class="loading-spinner freshness-spinner"
+            aria-label="Refreshing pull requests from GitHub"
+          ></progress>
+          <span v-else class="freshness-dot" aria-hidden="true"></span>
+          <span class="freshness-text" :class="{ stale: isStale }">
+            <template v-if="clientState === 'initializing' && !fetchedAt">
+              Loading from GitHub…
+            </template>
+            <template v-else-if="isRefreshing"> Refreshing… </template>
+            <template v-else-if="clientState === 'offline'">
+              Offline<template v-if="fetchedAt">
+                · cached {{ formatRelativeAge(fetchedAt, nowMs) }}</template
+              >
+            </template>
+            <template v-else-if="fetchedAt">
+              <span class="freshness-prefix">Updated </span
+              >{{ formatRelativeAge(fetchedAt, nowMs) }}
+              <span v-if="isStale" class="stale-badge">(stale)</span>
+              <span v-else-if="nextRefreshLabel" class="freshness-next">
+                · next {{ nextRefreshLabel }}
+              </span>
+            </template>
+            <template v-else>Initializing…</template>
+          </span>
+        </div>
       </div>
 
-      <span class="status-pill" :data-tone="statusTone">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span>{{ viewerLogin ? `@${viewerLogin}` : 'connecting' }}</span>
-      </span>
-
-      <div class="freshness-pill tabular" :data-state="freshnessState" :title="freshnessTitle">
-        <progress
-          v-if="isRefreshing"
-          class="loading-spinner freshness-spinner"
-          aria-label="Refreshing pull requests from GitHub"
-        ></progress>
-        <span v-else class="freshness-dot" aria-hidden="true"></span>
-        <span class="freshness-text" :class="{ stale: isStale }">
-          <template v-if="clientState === 'initializing' && !fetchedAt">
-            Loading from GitHub…
-          </template>
-          <template v-else-if="isRefreshing"> Refreshing… </template>
-          <template v-else-if="clientState === 'offline'">
-            Offline<template v-if="fetchedAt">
-              · cached {{ formatRelativeAge(fetchedAt, nowMs) }}</template
-            >
-          </template>
-          <template v-else-if="fetchedAt">
-            <span class="freshness-prefix">Updated </span>{{ formatRelativeAge(fetchedAt, nowMs) }}
-            <span v-if="isStale" class="stale-badge">(stale)</span>
-            <span v-else-if="nextRefreshLabel" class="freshness-next">
-              · next {{ nextRefreshLabel }}
-            </span>
-          </template>
-          <template v-else>Initializing…</template>
-        </span>
-      </div>
-    </div>
-
-    <div class="header-right">
-      <div
-        v-if="isRateLimitLow && (rateLimit?.graphql || rateLimit?.core)"
-        class="rate-gauges is-low"
-        aria-label="Low GitHub API rate limit warning"
-      >
-        <span
-          v-if="rateLimit?.graphql"
-          class="rate-chip mono-num"
-          :title="`GraphQL resets ${formatRelativeAge(rateLimit.graphql.resetAt, nowMs)}`"
-        >
-          GQL {{ rateLimit.graphql.remaining }}/{{ rateLimit.graphql.limit }}
-        </span>
-        <span
-          v-if="rateLimit?.core"
-          class="rate-chip mono-num"
-          :title="`REST core resets ${formatRelativeAge(rateLimit.core.resetAt, nowMs)}`"
-        >
-          REST {{ rateLimit.core.remaining }}/{{ rateLimit.core.limit }}
-        </span>
+      <div v-if="$slots.kpis" class="header-kpis">
+        <slot name="kpis" />
       </div>
 
-      <button
-        type="button"
-        class="header-btn ship-radar-btn"
-        aria-label="Open Ship / Deploy Radar"
-        title="View merged PRs not yet shipped in a release or tag"
-        @click="$emit('openShipRadar')"
-      >
-        <CarbonIcon name="launch" :size="14" />
-        <span class="btn-label">Ship Radar</span>
-      </button>
-
-      <button
-        type="button"
-        class="header-btn palette-trigger-btn"
-        aria-label="Open command palette"
-        aria-keyshortcuts="Meta+K Control+K"
-        title="Command palette (⌘K / Ctrl+K)"
-        @click="$emit('openPalette')"
-      >
-        <CarbonIcon name="terminal" :size="14" />
-        <span class="btn-label">Commands</span>
-        <kbd class="header-kbd">⌘K</kbd>
-      </button>
-
-      <button
-        type="button"
-        class="header-btn refresh-btn"
-        :aria-disabled="isRefreshing ? 'true' : undefined"
-        aria-keyshortcuts="r"
-        @click="onRefreshClick"
-      >
-        <CarbonIcon
-          name="renew"
-          :size="15"
-          class="refresh-glyph"
-          :class="{ spinning: isRefreshing }"
-        />
-        <span>Refresh</span>
-      </button>
-
-      <div class="header-settings-wrap">
-        <button
-          :id="settingsTriggerId"
-          ref="settingsTriggerRef"
-          type="button"
-          class="header-btn settings-trigger-btn"
-          :class="{ active: settingsOpen }"
-          aria-haspopup="dialog"
-          :aria-expanded="settingsOpen ? 'true' : 'false'"
-          :aria-controls="settingsPopoverId"
-          aria-label="Dashboard settings"
-          title="Polling, theme, alerts, and API quota"
-          @pointerdown="onSettingsPointerDown"
-          @click="onSettingsClick"
+      <div class="header-right">
+        <div
+          v-if="isRateLimitLow && (rateLimit?.graphql || rateLimit?.core)"
+          class="rate-gauges is-low"
+          aria-label="Low GitHub API rate limit warning"
         >
-          <CarbonIcon
-            :name="resolvedTheme === 'dark' ? 'moon' : 'sun'"
-            :size="14"
-            class="settings-theme-icon"
-          />
-          <span class="settings-label-desktop">Settings</span>
-          <span class="settings-label-mobile">Menu</span>
-          <span v-if="isRateLimitLow" class="settings-active-dot is-warn" aria-hidden="true"></span>
           <span
-            v-else-if="notificationMode === 'on'"
-            class="settings-active-dot"
-            aria-hidden="true"
-          ></span>
-          <CarbonIcon name="chevron-down" :size="12" />
+            v-if="rateLimit?.graphql"
+            class="rate-chip mono-num"
+            :title="`GraphQL resets ${formatRelativeAge(rateLimit.graphql.resetAt, nowMs)}`"
+          >
+            GQL {{ rateLimit.graphql.remaining }}/{{ rateLimit.graphql.limit }}
+          </span>
+          <span
+            v-if="rateLimit?.core"
+            class="rate-chip mono-num"
+            :title="`REST core resets ${formatRelativeAge(rateLimit.core.resetAt, nowMs)}`"
+          >
+            REST {{ rateLimit.core.remaining }}/{{ rateLimit.core.limit }}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          class="header-btn ship-radar-btn"
+          aria-label="Open Ship / Deploy Radar"
+          title="View merged PRs not yet shipped in a release or tag"
+          @click="$emit('openShipRadar')"
+        >
+          <CarbonIcon name="launch" :size="14" />
+          <span class="btn-label">Ship Radar</span>
         </button>
 
-        <div
-          :id="settingsPopoverId"
-          ref="settingsPopoverRef"
-          popover="auto"
-          role="dialog"
-          aria-label="Dashboard settings"
-          class="header-settings-popover"
-          :class="{ 'fallback-open': settingsFallbackOpen }"
-          @toggle="onSettingsPopoverToggle"
-          @keydown.esc.stop.prevent="closeSettings(true)"
+        <button
+          type="button"
+          class="header-btn palette-trigger-btn"
+          aria-label="Open command palette"
+          aria-keyshortcuts="Meta+K Control+K"
+          title="Command palette (⌘K / Ctrl+K)"
+          @click="$emit('openPalette')"
         >
-          <div class="settings-head">
-            <div class="settings-head-meta">
-              <span class="settings-title">Dashboard settings</span>
-              <span v-if="viewerLogin" class="settings-account-mobile">@{{ viewerLogin }}</span>
-            </div>
-            <button
-              type="button"
-              class="settings-close-btn"
-              aria-label="Close settings"
-              @click="closeSettings(true)"
-            >
-              <CarbonIcon name="close" :size="14" />
-            </button>
-          </div>
+          <CarbonIcon name="terminal" :size="14" />
+          <span class="btn-label">Commands</span>
+          <kbd class="header-kbd">⌘K</kbd>
+        </button>
 
-          <div class="settings-body">
-            <div class="mobile-menu-actions">
+        <button
+          type="button"
+          class="header-btn refresh-btn"
+          :aria-disabled="isRefreshing ? 'true' : undefined"
+          aria-keyshortcuts="r"
+          @click="onRefreshClick"
+        >
+          <CarbonIcon
+            name="renew"
+            :size="15"
+            class="refresh-glyph"
+            :class="{ spinning: isRefreshing }"
+          />
+          <span>Refresh</span>
+        </button>
+
+        <div class="header-settings-wrap">
+          <button
+            :id="settingsTriggerId"
+            ref="settingsTriggerRef"
+            type="button"
+            class="header-btn settings-trigger-btn"
+            :class="{ active: settingsOpen }"
+            aria-haspopup="dialog"
+            :aria-expanded="settingsOpen ? 'true' : 'false'"
+            :aria-controls="settingsPopoverId"
+            aria-label="Dashboard settings"
+            title="Polling, theme, alerts, and API quota"
+            @pointerdown="onSettingsPointerDown"
+            @click="onSettingsClick"
+          >
+            <CarbonIcon
+              :name="resolvedTheme === 'dark' ? 'moon' : 'sun'"
+              :size="14"
+              class="settings-theme-icon"
+            />
+            <span class="settings-label-desktop">Settings</span>
+            <span class="settings-label-mobile">Menu</span>
+            <span
+              v-if="isRateLimitLow"
+              class="settings-active-dot is-warn"
+              aria-hidden="true"
+            ></span>
+            <span
+              v-else-if="notificationMode === 'on'"
+              class="settings-active-dot"
+              aria-hidden="true"
+            ></span>
+            <CarbonIcon name="chevron-down" :size="12" />
+          </button>
+
+          <div
+            :id="settingsPopoverId"
+            ref="settingsPopoverRef"
+            popover="auto"
+            role="dialog"
+            aria-label="Dashboard settings"
+            class="header-settings-popover"
+            :class="{ 'fallback-open': settingsFallbackOpen }"
+            @toggle="onSettingsPopoverToggle"
+            @keydown.esc.stop.prevent="closeSettings(true)"
+          >
+            <div class="settings-head">
+              <div class="settings-head-meta">
+                <span class="settings-title">Dashboard settings</span>
+                <span v-if="viewerLogin" class="settings-account-mobile">@{{ viewerLogin }}</span>
+              </div>
               <button
                 type="button"
-                class="header-btn mobile-menu-btn"
-                @click="onMobileOpenShipRadar"
+                class="settings-close-btn"
+                aria-label="Close settings"
+                @click="closeSettings(true)"
               >
-                <CarbonIcon name="launch" :size="14" />
-                <span>Ship Radar</span>
-              </button>
-              <button type="button" class="header-btn mobile-menu-btn" @click="onMobileOpenPalette">
-                <CarbonIcon name="terminal" :size="14" />
-                <span>Commands</span>
-              </button>
-            </div>
-            <div class="settings-row">
-              <label for="poll-interval-select" class="settings-label">Auto-refresh</label>
-              <select
-                id="poll-interval-select"
-                class="header-select mono-num"
-                :value="pollIntervalMs"
-                @change="onPollChange"
-              >
-                <option :value="60000">Every 60s</option>
-                <option :value="120000">Every 120s</option>
-                <option :value="300000">Every 5m</option>
-              </select>
-            </div>
-
-            <div class="settings-row">
-              <span class="settings-label">Appearance</span>
-              <button
-                type="button"
-                class="header-btn settings-action-btn"
-                :aria-label="themeButtonLabel"
-                @click="$emit('toggleTheme')"
-              >
-                <CarbonIcon :name="resolvedTheme === 'dark' ? 'sun' : 'moon'" :size="14" />
-                <span>{{ resolvedTheme === 'dark' ? 'Switch to light' : 'Switch to dark' }}</span>
+                <CarbonIcon name="close" :size="14" />
               </button>
             </div>
 
-            <div v-if="notificationMode !== 'unsupported'" class="settings-row">
-              <span class="settings-label">Desktop alerts</span>
-              <button
-                type="button"
-                class="header-btn settings-action-btn alerts-btn"
-                :class="{ active: notificationMode === 'on' }"
-                :aria-pressed="notificationMode === 'on' ? 'true' : 'false'"
-                :aria-label="notificationButtonLabel"
-                :title="notificationButtonTitle"
-                :disabled="notificationMode === 'denied'"
-                @click="$emit('toggleNotifications')"
-              >
-                <CarbonIcon
-                  :name="notificationMode === 'on' ? 'checkmark-filled' : 'warning-alt'"
-                  :size="14"
-                />
-                <span>{{
-                  notificationMode === 'on'
-                    ? 'On'
-                    : notificationMode === 'denied'
-                      ? 'Blocked'
-                      : 'Off'
-                }}</span>
-              </button>
-            </div>
-
-            <div v-if="canInstallApp" class="settings-row">
-              <span class="settings-label">App</span>
-              <button
-                type="button"
-                class="header-btn settings-action-btn"
-                :aria-disabled="isInstallingApp ? 'true' : undefined"
-                aria-label="Install ghcc as an app"
-                @click="onInstallAppClick"
-              >
-                <CarbonIcon name="launch" :size="14" />
-                <span>{{ isInstallingApp ? 'Installing…' : 'Install app' }}</span>
-              </button>
-            </div>
-            <p v-if="installStatusMessage" class="settings-status" role="status">
-              {{ installStatusMessage }}
-            </p>
-
-            <div
-              v-if="rateLimit?.graphql || rateLimit?.core"
-              class="settings-quota"
-              :class="{ 'is-low': isRateLimitLow }"
-              aria-label="GitHub API rate limits"
-            >
-              <span class="settings-quota-title">GitHub API quota</span>
-              <div class="settings-quota-chips">
-                <span
-                  v-if="rateLimit?.graphql"
-                  class="rate-chip mono-num"
-                  :title="`GraphQL resets ${formatRelativeAge(rateLimit.graphql.resetAt, nowMs)}`"
+            <div class="settings-body">
+              <div class="mobile-menu-actions">
+                <button
+                  type="button"
+                  class="header-btn mobile-menu-btn"
+                  @click="onMobileOpenShipRadar"
                 >
-                  GQL {{ rateLimit.graphql.remaining }}/{{ rateLimit.graphql.limit }}
-                </span>
-                <span
-                  v-if="rateLimit?.core"
-                  class="rate-chip mono-num"
-                  :title="`REST core resets ${formatRelativeAge(rateLimit.core.resetAt, nowMs)}`"
+                  <CarbonIcon name="launch" :size="14" />
+                  <span>Ship Radar</span>
+                </button>
+                <button
+                  type="button"
+                  class="header-btn mobile-menu-btn"
+                  @click="onMobileOpenPalette"
                 >
-                  REST {{ rateLimit.core.remaining }}/{{ rateLimit.core.limit }}
-                </span>
+                  <CarbonIcon name="terminal" :size="14" />
+                  <span>Commands</span>
+                </button>
+              </div>
+              <div class="settings-row">
+                <label for="poll-interval-select" class="settings-label">Auto-refresh</label>
+                <select
+                  id="poll-interval-select"
+                  class="header-select mono-num"
+                  :value="pollIntervalMs"
+                  @change="onPollChange"
+                >
+                  <option :value="60000">Every 60s</option>
+                  <option :value="120000">Every 120s</option>
+                  <option :value="300000">Every 5m</option>
+                </select>
+              </div>
+
+              <div class="settings-row">
+                <span class="settings-label">Appearance</span>
+                <button
+                  type="button"
+                  class="header-btn settings-action-btn"
+                  :aria-label="themeButtonLabel"
+                  @click="$emit('toggleTheme')"
+                >
+                  <CarbonIcon :name="resolvedTheme === 'dark' ? 'sun' : 'moon'" :size="14" />
+                  <span>{{ resolvedTheme === 'dark' ? 'Switch to light' : 'Switch to dark' }}</span>
+                </button>
+              </div>
+
+              <div v-if="notificationMode !== 'unsupported'" class="settings-row">
+                <span class="settings-label">Desktop alerts</span>
+                <button
+                  type="button"
+                  class="header-btn settings-action-btn alerts-btn"
+                  :class="{ active: notificationMode === 'on' }"
+                  :aria-pressed="notificationMode === 'on' ? 'true' : 'false'"
+                  :aria-label="notificationButtonLabel"
+                  :title="notificationButtonTitle"
+                  :disabled="notificationMode === 'denied'"
+                  @click="$emit('toggleNotifications')"
+                >
+                  <CarbonIcon
+                    :name="notificationMode === 'on' ? 'checkmark-filled' : 'warning-alt'"
+                    :size="14"
+                  />
+                  <span>{{
+                    notificationMode === 'on'
+                      ? 'On'
+                      : notificationMode === 'denied'
+                        ? 'Blocked'
+                        : 'Off'
+                  }}</span>
+                </button>
+              </div>
+
+              <div v-if="canInstallApp" class="settings-row">
+                <span class="settings-label">App</span>
+                <button
+                  type="button"
+                  class="header-btn settings-action-btn"
+                  :aria-disabled="isInstallingApp ? 'true' : undefined"
+                  aria-label="Install ghcc as an app"
+                  @click="onInstallAppClick"
+                >
+                  <CarbonIcon name="launch" :size="14" />
+                  <span>{{ isInstallingApp ? 'Installing…' : 'Install app' }}</span>
+                </button>
+              </div>
+              <p v-if="installStatusMessage" class="settings-status" role="status">
+                {{ installStatusMessage }}
+              </p>
+
+              <div
+                v-if="rateLimit?.graphql || rateLimit?.core"
+                class="settings-quota"
+                :class="{ 'is-low': isRateLimitLow }"
+                aria-label="GitHub API rate limits"
+              >
+                <span class="settings-quota-title">GitHub API quota</span>
+                <div class="settings-quota-chips">
+                  <span
+                    v-if="rateLimit?.graphql"
+                    class="rate-chip mono-num"
+                    :title="`GraphQL resets ${formatRelativeAge(rateLimit.graphql.resetAt, nowMs)}`"
+                  >
+                    GQL {{ rateLimit.graphql.remaining }}/{{ rateLimit.graphql.limit }}
+                  </span>
+                  <span
+                    v-if="rateLimit?.core"
+                    class="rate-chip mono-num"
+                    :title="`REST core resets ${formatRelativeAge(rateLimit.core.resetAt, nowMs)}`"
+                  >
+                    REST {{ rateLimit.core.remaining }}/{{ rateLimit.core.limit }}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </div>
+    </div>
+
+    <div v-if="$slots.toolbar" class="header-toolbar">
+      <slot name="toolbar" />
     </div>
   </header>
 </template>
@@ -605,14 +624,43 @@ function onMobileOpenPalette(): void {
 
 <style scoped>
 .app-header {
+  position: relative;
+  z-index: 45;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
-  padding: 0.75rem 1.25rem;
+  flex-direction: column;
   background-color: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.header-primary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'left . right';
+  align-items: center;
+  gap: 0.625rem 1rem;
+  padding: 0.55rem 1.25rem;
+}
+
+.header-primary.has-kpis {
+  grid-template-areas: 'left kpis right';
+}
+
+.header-left {
+  grid-area: left;
+}
+
+.header-kpis {
+  grid-area: kpis;
+  container: header-kpis / inline-size;
+  inline-size: 100%;
+  max-inline-size: 56rem;
+  justify-self: center;
+  min-inline-size: 0;
+}
+
+.header-right {
+  grid-area: right;
+  justify-self: end;
 }
 
 .header-left,
@@ -620,8 +668,32 @@ function onMobileOpenPalette(): void {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.625rem 0.875rem;
-  min-width: 0;
+  gap: 0.5rem 0.75rem;
+  min-inline-size: 0;
+}
+
+.header-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.45rem 1.25rem;
+  border-top: 1px solid var(--border-subtle);
+  background-color: color-mix(in srgb, var(--bg-surface) 82%, var(--bg-canvas));
+}
+
+@media (max-width: 1599px) {
+  .header-primary.has-kpis {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'left right'
+      'kpis kpis';
+    gap: 0.55rem 0.875rem;
+  }
+
+  .header-kpis {
+    max-inline-size: none;
+    justify-self: stretch;
+  }
 }
 
 .brand-group {
@@ -1034,19 +1106,31 @@ function onMobileOpenPalette(): void {
 }
 
 @media (max-width: 639px) {
-  .app-header {
-    flex-wrap: nowrap;
+  .header-primary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'left right';
     padding: max(0.5rem, env(safe-area-inset-top, 0px))
       max(0.75rem, env(safe-area-inset-right, 0px)) 0.5rem
       max(0.75rem, env(safe-area-inset-left, 0px));
     gap: 0.45rem;
   }
 
+  .header-primary.has-kpis {
+    grid-template-areas:
+      'left right'
+      'kpis kpis';
+  }
+
+  .header-toolbar {
+    padding: 0.45rem max(0.75rem, env(safe-area-inset-right, 0px)) 0.45rem
+      max(0.75rem, env(safe-area-inset-left, 0px));
+  }
+
   .header-left {
     flex: 1 1 auto;
     flex-wrap: nowrap;
     gap: 0.4rem;
-    min-width: 0;
+    min-inline-size: 0;
   }
 
   .header-right {
