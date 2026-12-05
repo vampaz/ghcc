@@ -560,7 +560,7 @@ const emptyHint = computed<string>(() => {
   white-space: nowrap;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .mobile-total-summary {
     display: inline;
   }
@@ -660,7 +660,7 @@ const emptyHint = computed<string>(() => {
 }
 
 .empty-action-btn {
-  min-block-size: 1.9rem;
+  min-block-size: var(--target-size, 1.9rem);
   padding: 0.2rem 0.65rem;
   border-radius: 0.375rem;
   border: 1px solid var(--border-strong);

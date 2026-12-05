@@ -172,7 +172,7 @@ const dismissedOutages = computed<CiOutageAlert[]>(() =>
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  min-block-size: 1.75rem;
+  min-block-size: var(--target-size, 1.75rem);
   padding: 0.15rem 0.55rem;
   border-radius: 0.35rem;
   border: 1px solid var(--border-strong);

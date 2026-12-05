@@ -15,7 +15,12 @@
     <ul v-if="pullRequests.length > 0" role="list" class="ready-list">
       <li v-for="pr in pullRequests" :key="pr.key" class="ready-item">
         <div class="ready-row" :class="{ selected: selectedKey === pr.key }">
-          <button type="button" class="ready-btn" @click="$emit('select', pr)">
+          <button
+            type="button"
+            class="ready-btn"
+            :data-pr-key="pr.key"
+            @click="$emit('select', pr)"
+          >
             <span class="ready-top">
               <span class="ready-key">
                 <span class="ready-repo">{{ compactRepo(pr.repository) }}</span>

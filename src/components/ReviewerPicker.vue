@@ -394,7 +394,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  min-block-size: 1.5rem;
+  min-block-size: var(--target-size, 1.5rem);
   padding: 0.15rem 0.5rem;
   border-radius: 0.3rem;
   border: 1px solid var(--border-subtle);
@@ -456,8 +456,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  inline-size: var(--target-size, 1.5rem);
+  block-size: var(--target-size, 1.5rem);
   padding: 0;
   border: 0;
   border-radius: 0.25rem;
@@ -473,7 +473,7 @@ onUnmounted(() => {
 
 .picker-search {
   width: 100%;
-  min-block-size: 1.85rem;
+  min-block-size: var(--target-size, 1.85rem);
   padding: 0.2rem 0.5rem;
   border-radius: 0.35rem;
   border: 1px solid var(--border-strong);
@@ -500,6 +500,7 @@ onUnmounted(() => {
 }
 
 .picker-retry-btn {
+  min-block-size: var(--target-size, 1.75rem);
   padding: 0.15rem 0.5rem;
   border-radius: 0.25rem;
   border: 1px solid var(--border-strong);
@@ -533,6 +534,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.45rem;
   width: 100%;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.4rem 0.5rem;
   border: 0;
   border-radius: 0.35rem;

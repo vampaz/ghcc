@@ -383,7 +383,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 0.32rem;
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   border: 0;
   background: transparent;
   color: var(--ink-primary);
@@ -413,7 +413,7 @@ onUnmounted(() => {
 }
 
 .merge-caret-btn {
-  min-inline-size: 1.65rem;
+  min-inline-size: max(1.65rem, var(--target-size, 2rem));
   padding: 0.2rem 0.38rem;
   border-radius: 0 0.3125rem 0.3125rem 0;
 }

@@ -1779,7 +1779,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   align-items: center;
   justify-content: center;
   gap: 0.3rem;
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.25rem 0.55rem;
   border-radius: 0.375rem;
   border: 1px solid var(--border-subtle);
@@ -1951,7 +1951,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  min-block-size: 1.5rem;
+  min-block-size: var(--target-size, 1.5rem);
   padding: 0.15rem 0.5rem;
   border-radius: 0.3rem;
   border: 1px solid var(--accent-amber);
@@ -1997,7 +1997,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 }
 
 .checks-toggle-all-btn {
-  min-block-size: 1.5rem;
+  min-block-size: var(--target-size, 1.5rem);
   padding: 0.15rem 0.5rem;
   border-radius: 0.3rem;
   border: 1px solid var(--border-subtle);
@@ -2035,7 +2035,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  min-block-size: 2.15rem;
+  min-block-size: max(2.15rem, var(--target-size, 2rem));
   padding: 0.38rem 0.55rem;
   border-radius: 0.35rem;
   cursor: pointer;
@@ -2181,7 +2181,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  min-block-size: 1.5rem;
+  min-block-size: var(--target-size, 1.5rem);
   padding: 0.15rem 0.5rem;
   border-radius: 0.3rem;
   border: 1px solid var(--border-strong);
@@ -2424,7 +2424,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 }
 
 .qr-btn {
-  min-block-size: 1.7rem;
+  min-block-size: var(--target-size, 1.7rem);
   padding: 0.18rem 0.55rem;
   border-radius: 0.3rem;
   border: 1px solid var(--border-strong);
@@ -2672,6 +2672,13 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   font-weight: 500;
 }
 
+@media (pointer: coarse) {
+  .detail-link {
+    min-block-size: var(--target-size, 2.75rem);
+    padding-block: 0.35rem;
+  }
+}
+
 .timeline-row {
   padding: 0.45rem 0.55rem;
   border-radius: 0.35rem;
@@ -2907,7 +2914,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 
 .auto-merge-btn,
 .auto-merge-cancel-btn {
-  min-block-size: 1.75rem;
+  min-block-size: var(--target-size, 1.75rem);
   padding: 0.15rem 0.55rem;
   border-radius: 0.35rem;
   border: 1px solid var(--border-strong);
@@ -3101,6 +3108,16 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 .inspector-panels {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 639px) {
+  .inspector-tab {
+    padding-inline: 0.35rem;
+  }
+
+  .inspector-tab-badge {
+    padding-inline: 0.28rem;
+  }
 }
 
 .inspector-tabpanel {

@@ -95,7 +95,7 @@ function onSelect(targetDraft: boolean): void {
   align-items: center;
   justify-content: center;
   gap: 0.28rem;
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   min-inline-size: 2.75rem;
   padding: 0.2rem 0.48rem;
   border: 0;
@@ -127,8 +127,8 @@ function onSelect(targetDraft: boolean): void {
 }
 
 .draft-toggle.compact .draft-toggle-btn {
-  min-block-size: 1.85rem;
-  min-inline-size: 2.5rem;
+  min-block-size: max(1.85rem, var(--target-size, 1.85rem));
+  min-inline-size: max(2.5rem, var(--target-size, 2.5rem));
   padding: 0.15rem 0.4rem;
   font-size: 0.7rem;
 }

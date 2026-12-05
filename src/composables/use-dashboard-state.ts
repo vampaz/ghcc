@@ -797,6 +797,7 @@ export function useDashboardState(
     }
     const updated = data.pullRequests.find((pr) => pr.key === inspector.value.key);
     if (!updated) {
+      closeInspector();
       return;
     }
     const cached = detailCache.get(updated.key);

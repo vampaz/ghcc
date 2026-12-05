@@ -190,7 +190,7 @@ function severityFor(code: WarningCode): 'error' | 'warn' | 'info' {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  min-height: 1.75rem;
+  min-height: var(--target-size, 1.75rem);
   padding: 0.2rem 0.6rem;
   border-radius: 0.35rem;
   border: 1px solid var(--border-strong);

@@ -245,7 +245,7 @@ function onBackdropClick(event: MouseEvent): void {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  min-block-size: 1.9rem;
+  min-block-size: var(--target-size, 1.9rem);
   padding: 0.2rem 0.6rem;
   border-radius: 0.375rem;
   border: 1px solid var(--border-strong);

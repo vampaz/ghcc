@@ -162,6 +162,18 @@ function labelForKind(kind: SnapshotChangeKind): string {
   overflow-y: auto;
 }
 
+@media (pointer: coarse) {
+  .changes-toggle,
+  .changes-clear-btn,
+  .change-btn {
+    min-block-size: var(--target-size, 2.75rem);
+  }
+
+  .changes-clear-btn {
+    padding-inline: 0.6rem;
+  }
+}
+
 .change-btn {
   width: 100%;
   min-width: 0;

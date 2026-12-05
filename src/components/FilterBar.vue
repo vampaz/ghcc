@@ -14,6 +14,15 @@
       </button>
     </div>
 
+    <div class="mobile-view-select">
+      <label for="pr-view" class="visually-hidden">Queue ownership</label>
+      <select id="pr-view" class="view-select" :value="view" @change="onViewChange">
+        <option v-for="opt in viewOptions" :key="opt.value" :value="opt.value">
+          {{ opt.label }}
+        </option>
+      </select>
+    </div>
+
     <div class="control-item search-wrap">
       <label for="pr-search" class="visually-hidden">Search pull requests</label>
       <input
@@ -257,6 +266,10 @@ const hasActiveFilters = computed<boolean>(() => {
   );
 });
 
+function onViewChange(event: Event): void {
+  emit('update:view', (event.target as HTMLSelectElement).value as ViewFilter);
+}
+
 function onDraftsChange(event: Event): void {
   const input = event.target as HTMLInputElement;
   emit('update:drafts', input.checked);
@@ -319,6 +332,21 @@ defineExpose({ focusSearch });
   border: 1px solid var(--border-strong);
   overflow: hidden;
   background-color: var(--bg-surface);
+}
+
+.mobile-view-select {
+  display: none;
+}
+
+.view-select {
+  min-block-size: var(--target-size, 2rem);
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .seg-btn {
@@ -599,27 +627,7 @@ defineExpose({ focusSearch });
   display: contents;
 }
 
-@media (max-width: 639px) {
-  .filter-bar {
-    gap: 0.45rem;
-  }
-
-  .filter-group {
-    flex: 1 1 100%;
-    display: flex;
-  }
-
-  .seg-btn {
-    flex: 1 1 auto;
-    padding-inline: 0.4rem;
-    text-align: center;
-  }
-
-  .search-wrap {
-    flex: 1 1 0;
-    max-inline-size: none;
-  }
-
+@media (max-width: 1023px) {
   .mobile-filters-toggle {
     display: inline-flex;
     flex: 0 0 auto;
@@ -636,6 +644,36 @@ defineExpose({ focusSearch });
 
   .secondary-filters.open {
     display: flex;
+  }
+}
+
+@media (max-width: 639px) {
+  .filter-bar {
+    gap: 0.45rem;
+  }
+
+  .filter-group {
+    display: none;
+  }
+
+  .mobile-view-select {
+    display: inline-flex;
+    flex: 0 0 auto;
+  }
+
+  .view-select {
+    min-inline-size: 5.2rem;
+  }
+
+  .search-wrap {
+    flex: 1 1 0;
+    min-inline-size: 4.5rem;
+    max-inline-size: none;
+  }
+
+  .bucket-chip {
+    flex: 1 1 100%;
+    justify-content: space-between;
   }
 }
 

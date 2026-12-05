@@ -15,7 +15,12 @@
     <ul v-if="pullRequests.length > 0" role="list" class="waiting-list">
       <li v-for="pr in pullRequests" :key="pr.key" class="waiting-item">
         <div class="waiting-row" :class="{ selected: selectedKey === pr.key }">
-          <button type="button" class="waiting-btn" @click="$emit('select', pr)">
+          <button
+            type="button"
+            class="waiting-btn"
+            :data-pr-key="pr.key"
+            @click="$emit('select', pr)"
+          >
             <span class="waiting-top">
               <span class="waiting-key">
                 <span class="waiting-repo">{{ compactRepo(pr.repository) }}</span>

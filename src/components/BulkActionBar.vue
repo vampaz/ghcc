@@ -341,4 +341,25 @@ const readyForDraftCount = computed<number>(() => props.selectedPulls.length - d
 .bulk-fail-count {
   color: var(--accent-red);
 }
+
+@media (pointer: coarse) {
+  .bulk-link-btn {
+    min-block-size: var(--target-size, 2.75rem);
+    padding-block: 0.4rem;
+    padding-inline: 0.45rem;
+  }
+}
+
+@media (max-width: 1023px) {
+  .bulk-action-bar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 70;
+    max-block-size: min(50dvh, 24rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 -10px 30px rgb(0 0 0 / 0.28);
+  }
+}
 </style>

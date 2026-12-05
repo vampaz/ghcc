@@ -547,8 +547,8 @@ defineExpose({ openMenu, closeMenu });
   align-items: center;
   justify-content: center;
   gap: 0.28rem;
-  min-block-size: 2rem;
-  min-inline-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
+  min-inline-size: var(--target-size, 2rem);
   padding: 0.25rem 0.55rem;
   border-radius: 0.375rem;
   border: 1px solid var(--border-subtle);
@@ -631,8 +631,8 @@ defineExpose({ openMenu, closeMenu });
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-block-size: 1.5rem;
-  min-inline-size: 1.5rem;
+  min-block-size: var(--target-size, 1.5rem);
+  min-inline-size: var(--target-size, 1.5rem);
   padding: 0.15rem;
   border: 0;
   border-radius: 0.3rem;
@@ -713,7 +713,7 @@ defineExpose({ openMenu, closeMenu });
 
 .picker-search {
   width: 100%;
-  min-block-size: 1.9rem;
+  min-block-size: var(--target-size, 1.9rem);
   padding: 0.25rem 0.55rem;
   border-radius: 0.35rem;
   border: 1px solid var(--border-strong);
@@ -752,7 +752,7 @@ defineExpose({ openMenu, closeMenu });
 }
 
 .picker-retry-btn {
-  min-block-size: 1.75rem;
+  min-block-size: var(--target-size, 1.75rem);
   padding: 0.2rem 0.6rem;
   border-radius: 0.35rem;
   border: 1px solid var(--border-strong);
@@ -774,6 +774,7 @@ defineExpose({ openMenu, closeMenu });
   align-items: flex-start;
   gap: 0.45rem;
   width: 100%;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.42rem 0.5rem;
   border: 0;
   border-radius: 0.35rem;

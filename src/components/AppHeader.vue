@@ -97,6 +97,7 @@
         <button
           type="button"
           class="header-btn refresh-btn"
+          aria-label="Refresh pull requests"
           :aria-disabled="isRefreshing ? 'true' : undefined"
           aria-keyshortcuts="r"
           @click="onRefreshClick"
@@ -107,7 +108,7 @@
             class="refresh-glyph"
             :class="{ spinning: isRefreshing }"
           />
-          <span>Refresh</span>
+          <span class="refresh-label">Refresh</span>
         </button>
 
         <button
@@ -137,7 +138,7 @@
             aria-haspopup="dialog"
             :aria-expanded="settingsOpen ? 'true' : 'false'"
             :aria-controls="settingsPopoverId"
-            aria-label="Dashboard settings"
+            aria-label="Menu — dashboard settings"
             title="Polling, theme, alerts, and API quota"
             @pointerdown="onSettingsPointerDown"
             @click="onSettingsClick"
@@ -950,6 +951,9 @@ function onMobileOpenPalette(): void {
   margin: 0;
   padding: 0;
   inline-size: min(19rem, calc(100vw - 1rem));
+  max-block-size: calc(100dvh - 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: 0.5rem;
   border: 1px solid var(--border-strong);
   background-color: var(--bg-surface);
@@ -1034,8 +1038,8 @@ function onMobileOpenPalette(): void {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  inline-size: var(--target-size, 1.5rem);
+  block-size: var(--target-size, 1.5rem);
   padding: 0;
   border: 0;
   border-radius: 0.25rem;
@@ -1070,7 +1074,7 @@ function onMobileOpenPalette(): void {
 }
 
 .settings-action-btn {
-  min-height: 1.85rem;
+  min-height: var(--target-size, 1.85rem);
   font-size: 0.78rem;
 }
 
@@ -1131,6 +1135,85 @@ function onMobileOpenPalette(): void {
   }
 }
 
+@media (max-width: 1023px) {
+  .app-header {
+    position: sticky;
+    top: 0;
+  }
+
+  .header-primary.has-kpis {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'left right';
+    gap: 0.4rem;
+  }
+
+  .header-kpis {
+    display: none;
+  }
+
+  .header-left {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 0.3rem;
+    min-inline-size: 0;
+  }
+
+  .header-right {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+  }
+
+  .header-toolbar {
+    padding: 0.4rem 0.75rem;
+  }
+
+  .ship-radar-btn,
+  .palette-trigger-btn,
+  .read-only-label,
+  .settings-label-desktop,
+  .rate-gauges,
+  .freshness-next {
+    display: none;
+  }
+
+  .settings-label-mobile {
+    display: inline;
+  }
+
+  .settings-account-mobile {
+    display: inline;
+  }
+
+  .mobile-menu-actions {
+    display: grid;
+  }
+
+  .freshness-pill {
+    min-width: 0;
+    padding: 0.14rem 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .freshness-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .header-btn {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.78rem;
+  }
+
+  .read-only-btn {
+    min-inline-size: var(--target-size, 2rem);
+    justify-content: center;
+    padding-inline: 0.4rem;
+  }
+}
+
 @media (max-width: 639px) {
   .header-primary {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1142,9 +1225,7 @@ function onMobileOpenPalette(): void {
   }
 
   .header-primary.has-kpis {
-    grid-template-areas:
-      'left right'
-      'kpis kpis';
+    grid-template-areas: 'left right';
   }
 
   .header-toolbar {
@@ -1206,6 +1287,35 @@ function onMobileOpenPalette(): void {
     padding: 0.25rem 0.5rem;
     font-size: 0.76rem;
     gap: 0.3rem;
+  }
+}
+
+@media (max-width: 419px) {
+  .refresh-label {
+    display: none;
+  }
+
+  .refresh-btn {
+    min-inline-size: var(--target-size, 2rem);
+    justify-content: center;
+    padding-inline: 0.4rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .brand-name {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) and (max-height: 520px) {
+  .header-settings-popover {
+    position: fixed;
+    inset: 0.5rem;
+    margin: auto;
+    inline-size: min(19rem, calc(100vw - 1rem));
+    position-area: none;
+    position-try-fallbacks: none;
   }
 }
 </style>

@@ -95,9 +95,10 @@
     v-else-if="inspector.status !== 'closed' && pr"
     ref="inlineRef"
     role="dialog"
-    aria-modal="false"
+    aria-modal="true"
     class="inspector-inline"
     aria-labelledby="inspector-inline-title"
+    @keydown="onInlineKeydown"
   >
     <div class="inline-header">
       <div class="inline-header-top">
@@ -308,6 +309,9 @@ const inlineRef = ref<HTMLElement | null>(null);
 const inlineTitleRef = ref<HTMLHeadingElement | null>(null);
 const inlineScrollRef = ref<HTMLDivElement | null>(null);
 let returnFocusEl: HTMLElement | null = null;
+let inlineReturnFocusEl: HTMLElement | null = null;
+let inlineRestoreOverflow: string | null = null;
+let inlineRestorePaddingRight: string | null = null;
 
 watch(
   () => [props.pr, props.inspector] as const,
@@ -333,17 +337,85 @@ function focusInlineSheet(): void {
   if (!inlineFocusKey.value || typeof window === 'undefined') {
     return;
   }
+  const active = document.activeElement;
+  if (
+    !inlineReturnFocusEl &&
+    active instanceof HTMLElement &&
+    active !== document.body &&
+    !inlineRef.value?.contains(active)
+  ) {
+    inlineReturnFocusEl = active;
+  }
   inlineTitleRef.value?.focus({ preventScroll: true });
   if (inlineScrollRef.value) {
     inlineScrollRef.value.scrollTop = 0;
   }
 }
 
-onMounted(() => {
-  focusInlineSheet();
-});
+function unlockInlineScroll(): void {
+  if (typeof document === 'undefined' || inlineRestoreOverflow === null) {
+    return;
+  }
+  document.body.style.overflow = inlineRestoreOverflow;
+  document.body.style.paddingRight = inlineRestorePaddingRight ?? '';
+  inlineRestoreOverflow = null;
+  inlineRestorePaddingRight = null;
+}
 
-onBeforeUnmount(() => {
+function syncInlineScrollLock(): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  if (props.mode === 'inline' && props.inspector.status !== 'closed') {
+    if (inlineRestoreOverflow === null) {
+      inlineRestoreOverflow = document.body.style.overflow;
+      inlineRestorePaddingRight = document.body.style.paddingRight;
+      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+      document.body.style.overflow = 'hidden';
+      if (scrollbarWidth > 0) {
+        document.body.style.paddingRight = `${scrollbarWidth}px`;
+      }
+    }
+    return;
+  }
+  unlockInlineScroll();
+}
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function onInlineKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Tab' || !inlineRef.value) {
+    return;
+  }
+  try {
+    if (document.querySelector('[popover]:popover-open')) {
+      return;
+    }
+  } catch {
+    // Popover selector unsupported
+  }
+  const nodes = Array.from(
+    inlineRef.value.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+  ).filter((el) => el.offsetParent !== null);
+  if (nodes.length === 0) {
+    event.preventDefault();
+    return;
+  }
+  const first = nodes[0]!;
+  const last = nodes[nodes.length - 1]!;
+  const active = document.activeElement;
+  const inside = active instanceof HTMLElement && inlineRef.value.contains(active);
+  if (event.shiftKey && (active === first || !inside)) {
+    event.preventDefault();
+    last.focus({ preventScroll: true });
+  } else if (!event.shiftKey && (active === last || !inside)) {
+    event.preventDefault();
+    first.focus({ preventScroll: true });
+  }
+}
+
+function restoreInlineFocus(): void {
   if (props.mode !== 'inline' || typeof document === 'undefined') {
     return;
   }
@@ -353,14 +425,52 @@ onBeforeUnmount(() => {
   if (!shouldRestore) {
     return;
   }
+  const opener = inlineReturnFocusEl;
+  inlineReturnFocusEl = null;
+  if (opener?.isConnected) {
+    opener.focus({ preventScroll: true });
+    return;
+  }
   const lastKey = lastOpenPr.value?.key;
   const cardTrigger = lastKey
     ? document.querySelector<HTMLButtonElement>(`[data-pr-key="${CSS.escape(lastKey)}"]`)
     : null;
   if (cardTrigger && cardTrigger.isConnected) {
     cardTrigger.focus({ preventScroll: true });
+    return;
   }
+  document
+    .querySelector<HTMLButtonElement>('.mobile-section-btn.active')
+    ?.focus({ preventScroll: true });
+}
+
+onMounted(() => {
+  focusInlineSheet();
 });
+
+watch(() => [props.mode, props.inspector.status] as const, syncInlineScrollLock, {
+  immediate: true,
+});
+
+onBeforeUnmount(() => {
+  restoreInlineFocus();
+  unlockInlineScroll();
+});
+
+watch(
+  () => props.inspector.status,
+  (_next, prev) => {
+    if (
+      props.mode === 'inline' &&
+      prev &&
+      prev !== 'closed' &&
+      props.inspector.status === 'closed'
+    ) {
+      restoreInlineFocus();
+    }
+  },
+  { flush: 'post' },
+);
 
 watch(
   inlineFocusKey,
@@ -385,12 +495,15 @@ watch(
       return;
     }
     const wasOpen = prev ? prev[1] : false;
-    if (openNow && !wasOpen) {
+    const wasDialog = prev ? prev[0] === 'dialog' : false;
+    if (openNow && (!wasOpen || !wasDialog)) {
       const currentActive = document.activeElement;
       returnFocusEl =
-        currentActive instanceof HTMLElement && !drawerRef.value?.contains(currentActive)
+        currentActive instanceof HTMLElement &&
+        currentActive !== document.body &&
+        !drawerRef.value?.contains(currentActive)
           ? currentActive
-          : null;
+          : inlineReturnFocusEl;
       drawerTitleRef.value?.focus({ preventScroll: true });
     } else if (!openNow && wasOpen) {
       const active = document.activeElement;
@@ -407,6 +520,7 @@ watch(
           returnFocusEl.focus({ preventScroll: true });
         }
       }
+      inlineReturnFocusEl = null;
       returnFocusEl = null;
     }
   },

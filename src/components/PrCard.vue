@@ -1098,7 +1098,7 @@ const diffWidths = computed(() => {
   align-items: center;
   justify-content: center;
   gap: 0.32rem;
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.25rem 0.6rem;
   border-radius: 0.375rem;
   border: 1px solid var(--accent-emerald);
@@ -1561,12 +1561,30 @@ const diffWidths = computed(() => {
   border-color: var(--border-strong);
 }
 
+@media (max-width: 639px) {
+  .pr-key {
+    font-size: 0.8rem;
+  }
+
+  .pr-summary {
+    font-size: 0.875rem;
+  }
+
+  .ci-summary-text {
+    font-size: 0.75rem;
+  }
+
+  .tag {
+    font-size: 0.72rem;
+  }
+}
+
 @media (pointer: coarse) {
   .pr-select-wrap {
     min-inline-size: var(--target-size, 2.75rem);
     min-block-size: var(--target-size, 2.75rem);
     justify-content: center;
-    padding: 0.35rem 0 0 0.25rem;
+    padding: 0.35rem 0.25rem;
   }
 
   .pr-select-checkbox {

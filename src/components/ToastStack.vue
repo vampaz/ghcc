@@ -132,9 +132,9 @@ function onAction(toast: Toast): void {
   pointer-events: none;
 }
 
-/* Mobile layout scrolls the whole document, so anchor toasts to the
+/* Compact layout scrolls the whole document, so anchor toasts to the
    viewport instead of the (document-tall) workspace body. */
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .toast-stack {
     position: fixed;
   }
@@ -215,6 +215,21 @@ function onAction(toast: Toast): void {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@media (pointer: coarse) {
+  .toast-action-btn,
+  .toast-dismiss-btn {
+    min-block-size: var(--target-size, 2.75rem);
+  }
+
+  .toast-action-btn {
+    padding-inline: 0.65rem;
+  }
+
+  .toast-dismiss-btn {
+    min-inline-size: var(--target-size, 2.75rem);
   }
 }
 

@@ -302,7 +302,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.25rem 0.65rem;
   border-radius: 0.4rem;
   border: 1px solid var(--border-strong);
@@ -365,8 +365,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  inline-size: var(--target-size, 1.5rem);
+  block-size: var(--target-size, 1.5rem);
   padding: 0;
   border: 0;
   border-radius: 0.25rem;
@@ -418,6 +418,7 @@ onUnmounted(() => {
   align-items: flex-start;
   gap: 0.08rem;
   width: 100%;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.4rem 0.5rem;
   border: 0;
   border-radius: 0.35rem;
@@ -450,7 +451,7 @@ onUnmounted(() => {
 .save-preset-input {
   flex: 1 1 auto;
   min-width: 0;
-  min-block-size: 1.85rem;
+  min-block-size: var(--target-size, 1.85rem);
   padding: 0.2rem 0.5rem;
   border-radius: 0.35rem;
   border: 1px solid var(--border-strong);
@@ -461,7 +462,7 @@ onUnmounted(() => {
 
 .save-preset-btn {
   flex: 0 0 auto;
-  min-block-size: 1.85rem;
+  min-block-size: var(--target-size, 1.85rem);
   padding: 0.2rem 0.6rem;
   border-radius: 0.35rem;
   border: 1px solid var(--accent-blue);

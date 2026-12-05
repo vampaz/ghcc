@@ -437,7 +437,7 @@ function onConfirm(): void {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  min-block-size: 2.25rem;
+  min-block-size: max(2.25rem, var(--target-size, 2.25rem));
   padding: 0.35rem 0.85rem;
   border-radius: 0.4rem;
   font-size: 0.82rem;

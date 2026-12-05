@@ -200,7 +200,7 @@ describe('DashboardApp', () => {
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       value: vi.fn<typeof window.matchMedia>().mockImplementation((query: string) => ({
-        matches: query.includes('min-width: 768px'),
+        matches: query.includes('min-width: 1024px'),
         media: query,
         onchange: null,
         addListener: vi.fn<() => void>(),

@@ -260,6 +260,7 @@ function onPaletteKeydown(event: KeyboardEvent): void {
 .palette-input {
   flex: 1 1 auto;
   min-width: 0;
+  min-block-size: var(--target-size, 2rem);
   border: 0;
   background: transparent;
   color: var(--ink-primary);
@@ -284,8 +285,8 @@ function onPaletteKeydown(event: KeyboardEvent): void {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  min-inline-size: 2rem;
-  min-block-size: 2rem;
+  min-inline-size: var(--target-size, 2rem);
+  min-block-size: var(--target-size, 2rem);
   padding: 0;
   border-radius: 0.35rem;
   border: 1px solid var(--border-subtle);
@@ -336,6 +337,7 @@ function onPaletteKeydown(event: KeyboardEvent): void {
   justify-content: space-between;
   gap: 0.65rem;
   width: 100%;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.45rem 0.6rem;
   border: 0;
   border-radius: 0.4rem;

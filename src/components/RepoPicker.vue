@@ -470,7 +470,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.25rem 0.625rem;
   border-radius: 0.4rem;
   border: 1px solid var(--border-strong);
@@ -542,8 +542,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-block-size: 1.5rem;
-  min-inline-size: 1.5rem;
+  min-block-size: var(--target-size, 1.5rem);
+  min-inline-size: var(--target-size, 1.5rem);
   padding: 0.15rem;
   border: 0;
   border-radius: 0.3rem;
@@ -573,7 +573,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.3rem 0.5rem;
   border-radius: 0.375rem;
   cursor: pointer;
@@ -613,7 +613,7 @@ onUnmounted(() => {
 .repo-row {
   position: relative;
   inline-size: 100%;
-  min-block-size: 2rem;
+  min-block-size: var(--target-size, 2rem);
   padding: 0.3rem 0.5rem;
   border-radius: 0.375rem;
   border: 1px solid transparent;
