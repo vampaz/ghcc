@@ -4,8 +4,9 @@ import {
   isSafeLogRedirectUrl,
   readBoundedLogTail,
 } from '@/server/ci-log-excerpt';
+import { compareWorkflowRunRank, filterCurrentWorkflowRunContexts } from '@/server/derive/checks';
 import type { RawRepoShipRadar } from '@/server/derive/ship-radar';
-import type { RawPullRequest } from '@/server/derive/types';
+import type { RawPullRequest, RawStatusCheckContext } from '@/server/derive/types';
 import { redactToken, sanitizeErrorMessage } from '@/server/redact';
 import { sanitizePrBodyHtml } from '@/server/sanitize-pr-html';
 import type {
@@ -122,7 +123,7 @@ fragment PrFields on PullRequest {
         committedDate
         statusCheckRollup {
           state
-          contexts(first: 30) {
+          contexts(first: 100) {
             totalCount
             nodes {
               __typename
@@ -131,6 +132,23 @@ fragment PrFields on PullRequest {
                 status
                 conclusion
                 detailsUrl
+                startedAt
+                completedAt
+                checkSuite {
+                  databaseId
+                  status
+                  conclusion
+                  workflowRun {
+                    databaseId
+                    runNumber
+                    createdAt
+                    updatedAt
+                    workflow {
+                      id
+                      databaseId
+                    }
+                  }
+                }
               }
               ... on StatusContext {
                 context
@@ -296,8 +314,18 @@ query PullDetail($owner: String!, $repo: String!, $number: Int!) {
                     startedAt
                     completedAt
                     checkSuite {
+                      databaseId
+                      status
+                      conclusion
                       workflowRun {
                         databaseId
+                        runNumber
+                        createdAt
+                        updatedAt
+                        workflow {
+                          id
+                          databaseId
+                        }
                       }
                     }
                   }
@@ -822,9 +850,8 @@ function parseGraphqlErrors(
   return warnings;
 }
 
-function mapCheckToDetail(node: Record<string, unknown>): PrDetailCheck | null {
-  const typename = node.__typename;
-  if (typename === 'CheckRun') {
+function mapCheckToDetail(node: RawStatusCheckContext): PrDetailCheck | null {
+  if (node.__typename === 'CheckRun') {
     const status = String(node.status ?? 'UNKNOWN');
     const conclusion = node.conclusion ? String(node.conclusion) : null;
     let bucket: PrDetailCheck['bucket'] = 'passing';
@@ -843,11 +870,7 @@ function mapCheckToDetail(node: Record<string, unknown>): PrDetailCheck | null {
       typeof node.databaseId === 'number' && Number.isSafeInteger(node.databaseId)
         ? node.databaseId
         : null;
-    const checkSuite =
-      node.checkSuite && typeof node.checkSuite === 'object'
-        ? (node.checkSuite as { workflowRun?: { databaseId?: unknown } | null })
-        : null;
-    const rawWorkflowRunId = checkSuite?.workflowRun?.databaseId;
+    const rawWorkflowRunId = node.checkSuite?.workflowRun?.databaseId;
     const workflowRunId =
       typeof rawWorkflowRunId === 'number' && Number.isSafeInteger(rawWorkflowRunId)
         ? rawWorkflowRunId
@@ -866,7 +889,7 @@ function mapCheckToDetail(node: Record<string, unknown>): PrDetailCheck | null {
       workflowRunId,
     };
   }
-  if (typename === 'StatusContext') {
+  if (node.__typename === 'StatusContext') {
     const state = String(node.state ?? 'PENDING');
     let bucket: PrDetailCheck['bucket'] = 'pending';
     if (state === 'SUCCESS') {
@@ -986,12 +1009,25 @@ interface ActionsWorkflowRunItem {
   status?: unknown;
   conclusion?: unknown;
   created_at?: unknown;
+  updated_at?: unknown;
 }
 
 export function selectFailedLatestWorkflowRunIds(runs: ActionsWorkflowRunItem[]): number[] {
   const latestByWorkflow = new Map<
     string,
-    { id: number; createdMs: number; runNumber: number; status: string; conclusion: string | null }
+    {
+      id: number;
+      status: string;
+      conclusion: string | null;
+      rank: {
+        isActive: boolean;
+        isCancelled: boolean;
+        updatedMs: number;
+        createdMs: number;
+        runNumber: number;
+        runId: number;
+      };
+    }
   >();
 
   for (const run of runs) {
@@ -1004,25 +1040,30 @@ export function selectFailedLatestWorkflowRunIds(runs: ActionsWorkflowRunItem[])
         : `run:${run.id}`;
     const createdMs = typeof run.created_at === 'string' ? Date.parse(run.created_at) : NaN;
     const normalizedCreatedMs = Number.isFinite(createdMs) ? createdMs : 0;
+    const updatedMs = typeof run.updated_at === 'string' ? Date.parse(run.updated_at) : NaN;
+    const normalizedUpdatedMs = Number.isFinite(updatedMs) ? updatedMs : normalizedCreatedMs;
     const runNumber = typeof run.run_number === 'number' ? run.run_number : 0;
     const status = typeof run.status === 'string' ? run.status.toLowerCase() : '';
     const conclusion = typeof run.conclusion === 'string' ? run.conclusion.toLowerCase() : null;
+    const isActive = status !== 'completed';
+    const isCancelled = !isActive && conclusion === 'cancelled';
+
+    const rank = {
+      isActive,
+      isCancelled,
+      updatedMs: normalizedUpdatedMs,
+      createdMs: normalizedCreatedMs,
+      runNumber,
+      runId: run.id,
+    };
 
     const existing = latestByWorkflow.get(wfKey);
-    const isNewer =
-      !existing ||
-      normalizedCreatedMs > existing.createdMs ||
-      (normalizedCreatedMs === existing.createdMs &&
-        (runNumber > existing.runNumber ||
-          (runNumber === existing.runNumber && run.id > existing.id)));
-
-    if (isNewer) {
+    if (!existing || compareWorkflowRunRank(rank, existing.rank) > 0) {
       latestByWorkflow.set(wfKey, {
         id: run.id,
-        createdMs: normalizedCreatedMs,
-        runNumber,
         status,
         conclusion,
+        rank,
       });
     }
   }
@@ -2002,7 +2043,7 @@ export function createGitHubClient(deps: GitHubClientDeps): GitHubClient {
                     statusCheckRollup: {
                       contexts: {
                         totalCount: number;
-                        nodes: Array<Record<string, unknown> | null>;
+                        nodes: Array<RawStatusCheckContext | null>;
                       };
                     } | null;
                   };
@@ -2029,13 +2070,19 @@ export function createGitHubClient(deps: GitHubClientDeps): GitHubClient {
         }
 
         const rollup = pr.commits.nodes[0]?.commit.statusCheckRollup ?? null;
+        const rawCheckNodes = (rollup?.contexts.nodes ?? []).filter(
+          (node): node is RawStatusCheckContext => node !== null,
+        );
+        const truncatedChecksCount = Math.max(
+          0,
+          (rollup?.contexts.totalCount ?? rawCheckNodes.length) - rawCheckNodes.length,
+        );
+        const currentCheckNodes = filterCurrentWorkflowRunContexts(rawCheckNodes);
         const checks: PrDetailCheck[] = [];
-        for (const node of rollup?.contexts.nodes ?? []) {
-          if (node) {
-            const mapped = mapCheckToDetail(node);
-            if (mapped) {
-              checks.push(mapped);
-            }
+        for (const node of currentCheckNodes) {
+          const mapped = mapCheckToDetail(node);
+          if (mapped) {
+            checks.push(mapped);
           }
         }
 
@@ -2138,7 +2185,7 @@ export function createGitHubClient(deps: GitHubClientDeps): GitHubClient {
           isDraft: pr.isDraft,
           bodyExcerpt,
           bodyHtml,
-          checksTotalCount: rollup?.contexts.totalCount ?? checks.length,
+          checksTotalCount: checks.length + truncatedChecksCount,
           checks,
           reviewers: Array.from(reviewerMap.values()),
           reviewThreads,

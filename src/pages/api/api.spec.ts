@@ -1468,9 +1468,168 @@ describe('API routes (mocked fetch)', () => {
         conclusion: 'failure',
         created_at: '2026-11-24T11:00:00.000Z',
       },
+      // Workflow 50: succeeded run + newer duplicate cancelled run -> excluded
+      {
+        id: 5001,
+        workflow_id: 50,
+        run_number: 1,
+        status: 'completed',
+        conclusion: 'success',
+        created_at: '2026-11-24T10:00:00.000Z',
+        updated_at: '2026-11-24T10:50:00.000Z',
+      },
+      {
+        id: 5002,
+        workflow_id: 50,
+        run_number: 2,
+        status: 'completed',
+        conclusion: 'cancelled',
+        created_at: '2026-11-24T10:01:00.000Z',
+        updated_at: '2026-11-24T10:01:15.000Z',
+      },
     ]);
 
     expect(ids).toEqual([2002, 4001]);
+  });
+
+  it('filters pull detail checks to only the current workflow run per workflow', async () => {
+    const fetchFn = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === 'https://api.github.com/graphql') {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as { query?: string };
+        if (parsed.query?.includes('query PullDetail')) {
+          return jsonResponse({
+            data: {
+              repository: {
+                pullRequest: {
+                  number: 5703,
+                  title: 'feat: zip export',
+                  url: 'https://github.com/acme/web/pull/5703',
+                  isDraft: false,
+                  bodyText: '',
+                  bodyHTML: '',
+                  baseRefName: 'master',
+                  headRefName: 'feat/zip-export',
+                  latestReviews: { nodes: [] },
+                  reviewRequests: { nodes: [] },
+                  commits: {
+                    nodes: [
+                      {
+                        commit: {
+                          statusCheckRollup: {
+                            contexts: {
+                              totalCount: 4,
+                              nodes: [
+                                {
+                                  __typename: 'CheckRun',
+                                  databaseId: 101,
+                                  name: 'setup - ${{ github.event.deployment_status.environment }}',
+                                  status: 'COMPLETED',
+                                  conclusion: 'CANCELLED',
+                                  detailsUrl: 'https://github.com/acme/web/actions/runs/91370',
+                                  startedAt: '2026-12-02T19:24:05Z',
+                                  completedAt: '2026-12-02T19:24:40Z',
+                                  checkSuite: {
+                                    databaseId: 8001,
+                                    status: 'COMPLETED',
+                                    conclusion: 'CANCELLED',
+                                    workflowRun: {
+                                      databaseId: 91370,
+                                      runNumber: 91370,
+                                      createdAt: '2026-12-02T19:24:01Z',
+                                      updatedAt: '2026-12-02T19:25:57Z',
+                                      workflow: { id: 'W_e2e', databaseId: 70942441 },
+                                    },
+                                  },
+                                },
+                                {
+                                  __typename: 'CheckRun',
+                                  databaseId: 201,
+                                  name: 'setup - Preview',
+                                  status: 'COMPLETED',
+                                  conclusion: 'SUCCESS',
+                                  detailsUrl: 'https://github.com/acme/web/actions/runs/91371',
+                                  startedAt: '2026-12-02T19:25:03Z',
+                                  completedAt: '2026-12-02T19:26:10Z',
+                                  checkSuite: {
+                                    databaseId: 8002,
+                                    status: 'IN_PROGRESS',
+                                    conclusion: null,
+                                    workflowRun: {
+                                      databaseId: 91371,
+                                      runNumber: 91371,
+                                      createdAt: '2026-12-02T19:24:28Z',
+                                      updatedAt: '2026-12-02T19:26:17Z',
+                                      workflow: { id: 'W_e2e', databaseId: 70942441 },
+                                    },
+                                  },
+                                },
+                                {
+                                  __typename: 'CheckRun',
+                                  databaseId: 202,
+                                  name: 'playwright-tests - Preview (1/2)',
+                                  status: 'IN_PROGRESS',
+                                  conclusion: null,
+                                  detailsUrl: 'https://github.com/acme/web/actions/runs/91371',
+                                  startedAt: '2026-12-02T19:26:13Z',
+                                  completedAt: null,
+                                  checkSuite: {
+                                    databaseId: 8002,
+                                    status: 'IN_PROGRESS',
+                                    conclusion: null,
+                                    workflowRun: {
+                                      databaseId: 91371,
+                                      runNumber: 91371,
+                                      createdAt: '2026-12-02T19:24:28Z',
+                                      updatedAt: '2026-12-02T19:26:17Z',
+                                      workflow: { id: 'W_e2e', databaseId: 70942441 },
+                                    },
+                                  },
+                                },
+                                {
+                                  __typename: 'StatusContext',
+                                  context: 'E2E',
+                                  state: 'PENDING',
+                                  targetUrl: null,
+                                  description: 'E2E running',
+                                },
+                              ],
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                  timelineItems: { nodes: [] },
+                },
+              },
+            },
+          });
+        }
+      }
+      return jsonResponse({});
+    });
+
+    await setupRuntime(fetchFn);
+
+    const detailRes = await getPullDetail(
+      makeApiContext(new Request('http://127.0.0.1:4321/api/pull/acme/web/5703'), {
+        owner: 'acme',
+        repo: 'web',
+        number: '5703',
+      }),
+    );
+    expect(detailRes.status).toBe(200);
+    const detail = (await detailRes.json()) as {
+      checksTotalCount: number;
+      checks: Array<{ name: string; bucket: string; workflowRunId?: number | null }>;
+    };
+    expect(detail.checksTotalCount).toBe(3);
+    expect(detail.checks.map((c) => ({ name: c.name, bucket: c.bucket }))).toEqual([
+      { name: 'setup - Preview', bucket: 'passing' },
+      { name: 'playwright-tests - Preview (1/2)', bucket: 'pending' },
+      { name: 'E2E', bucket: 'pending' },
+    ]);
   });
 
   it('re-runs failed GitHub Actions workflow runs and individual jobs via POST /api/pull/:owner/:repo/:number/rerun-failed', async () => {
@@ -2323,7 +2482,30 @@ describe('API routes (mocked fetch)', () => {
   });
 
   it('GET /api/ship-radar aggregates unshipped merged PRs across active repositories', async () => {
+    await setupRuntime(vi.fn<typeof fetch>());
     const runtime = getRuntime();
+    runtime.snapshotService.getSnapshot = vi.fn<typeof runtime.snapshotService.getSnapshot>(
+      async () => ({
+        snapshot: {
+          fetchedAt: new Date(FIXTURE_NOW_MS).toISOString(),
+          viewer: { login: VIEWER_LOGIN },
+          state: 'ready',
+          counts: { needsMe: 0, ready: 1, waiting: 0, draft: 0 },
+          rateLimit: { graphql: null, core: null },
+          warnings: [],
+          pullRequests: [
+            {
+              key: 'acme/core-api#101',
+              owner: 'acme',
+              repo: 'core-api',
+              repository: 'acme/core-api',
+              number: 101,
+            } as unknown as import('@/types/pr').PrView,
+          ],
+        },
+        etag: 'W/"test"',
+      }),
+    );
     runtime.githubClient.fetchRepoShipRadar = vi.fn<
       NonNullable<GitHubClient['fetchRepoShipRadar']>
     >(async (owner, repo) => ({

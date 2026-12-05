@@ -12,14 +12,36 @@ export type RawMergeStateStatus =
 
 export type RawReviewDecision = 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
 
+export interface RawCheckSuiteWorkflow {
+  id?: string | null;
+  databaseId?: number | null;
+}
+
+export interface RawCheckSuiteWorkflowRun {
+  databaseId?: number | null;
+  runNumber?: number | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  workflow?: RawCheckSuiteWorkflow | null;
+}
+
+export interface RawCheckSuite {
+  databaseId?: number | null;
+  status?: string | null;
+  conclusion?: string | null;
+  workflowRun?: RawCheckSuiteWorkflowRun | null;
+}
+
 export interface RawCheckRunNode {
   __typename: 'CheckRun';
+  databaseId?: number | null;
   name: string;
   status: string;
   conclusion: string | null;
   detailsUrl: string | null;
   startedAt: string | null;
   completedAt: string | null;
+  checkSuite?: RawCheckSuite | null;
 }
 
 export interface RawStatusContextNode {
