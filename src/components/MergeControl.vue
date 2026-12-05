@@ -1,14 +1,19 @@
 <template>
   <div
     class="merge-split"
-    :class="{ compact, ready: isReadyToMerge, merging: isBusy, disabled: isBlocked }"
+    :class="{
+      compact,
+      ready: isReadyToMerge,
+      merging: isBusy,
+      disabled: isBlocked || readOnly,
+    }"
     role="group"
     :aria-label="`Merge options for ${pr.key}`"
   >
     <button
       type="button"
       class="merge-main-btn"
-      :aria-disabled="isBlocked ? 'true' : undefined"
+      :aria-disabled="isBlocked || readOnly ? 'true' : undefined"
       :aria-label="mainAriaLabel"
       :title="mainTooltip"
       @click="onMainClick"
@@ -26,7 +31,7 @@
       aria-haspopup="menu"
       :aria-expanded="menuOpen ? 'true' : 'false'"
       :aria-controls="menuId"
-      :aria-disabled="isBlocked ? 'true' : undefined"
+      :aria-disabled="isBlocked || readOnly ? 'true' : undefined"
       :aria-label="`Select merge method for ${pr.key}`"
       title="Select merge method"
       @click="onCaretClick"
@@ -97,11 +102,13 @@ interface Props {
   pr: PrView;
   mergeState?: PrMergeState;
   compact?: boolean;
+  readOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   mergeState: () => IDLE_PR_MERGE_STATE,
   compact: false,
+  readOnly: false,
 });
 
 const emit = defineEmits<{
@@ -284,7 +291,7 @@ function onPopoverToggle(event: Event): void {
 }
 
 function onMainClick(): void {
-  if (isBlocked.value) {
+  if (isBlocked.value || props.readOnly) {
     return;
   }
   closeMenu(false);
@@ -292,7 +299,7 @@ function onMainClick(): void {
 }
 
 function onCaretClick(): void {
-  if (isBlocked.value) {
+  if (isBlocked.value || props.readOnly) {
     return;
   }
   if (menuOpen.value) {

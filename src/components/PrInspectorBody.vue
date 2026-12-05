@@ -17,6 +17,7 @@
             compact
             :pr="pr"
             :merge-state="mergeState"
+            :read-only="readOnly"
             @request-merge="(target, method) => $emit('request-merge', target, method)"
           />
 
@@ -28,7 +29,7 @@
               synced: syncState.status === 'synced',
               syncing: syncState.status === 'syncing',
             }"
-            :aria-disabled="isSyncBusy ? 'true' : undefined"
+            :aria-disabled="isSyncBusy || readOnly ? 'true' : undefined"
             :aria-label="syncAriaLabel"
             :title="`Merges ${pr.baseRefName} into ${pr.headRefName}`"
             @click="onSyncClick"
@@ -51,6 +52,7 @@
             :pr-key="pr.key"
             :is-draft="pr.isDraft"
             :draft-state="draftState"
+            :read-only="readOnly"
             @toggle="$emit('toggle-draft', pr, $event)"
           />
 
@@ -64,7 +66,7 @@
               <button
                 type="button"
                 class="auto-merge-btn armed"
-                :disabled="autoMergeState.status === 'updating'"
+                :disabled="autoMergeState.status === 'updating' || readOnly"
                 @click="$emit('toggle-auto-merge', pr, false, 'squash')"
               >
                 {{ autoMergeState.status === 'updating' ? 'Disarming...' : 'Disarm auto-merge' }}
@@ -74,7 +76,7 @@
               <button
                 type="button"
                 class="auto-merge-btn confirm"
-                :disabled="autoMergeState.status === 'updating'"
+                :disabled="autoMergeState.status === 'updating' || readOnly"
                 @click="onConfirmArmAutoMerge"
               >
                 {{ autoMergeState.status === 'updating' ? 'Arming...' : 'Confirm arm (Squash)' }}
@@ -92,7 +94,7 @@
               v-else
               type="button"
               class="auto-merge-btn"
-              :disabled="autoMergeState.status === 'updating'"
+              :disabled="autoMergeState.status === 'updating' || readOnly"
               title="Arm auto-merge when checks and reviews pass"
               @click="confirmArmAutoMerge = true"
             >
@@ -125,6 +127,7 @@
               :pr="pr"
               :repo-labels-state="repoLabelsState"
               :label-state="labelState"
+              :read-only="readOnly"
               @load-labels="$emit('load-labels', $event)"
               @retry-load="$emit('retry-load-labels', $event)"
               @update-labels="(target, labels) => $emit('update-labels', target, labels)"
@@ -349,7 +352,7 @@
                       queued: isRerunAllQueued,
                       rerunning: isRerunAllPending,
                     }"
-                    :aria-disabled="isRerunAllBusy ? 'true' : undefined"
+                    :aria-disabled="isRerunAllBusy || readOnly ? 'true' : undefined"
                     :aria-label="rerunAllAriaLabel"
                     @click="onRerunAllClick"
                   >
@@ -473,7 +476,9 @@
                               rerunning: isJobRerunning(item.check.checkRunId!),
                             }"
                             :aria-disabled="
-                              isJobButtonDisabled(item.check.checkRunId!) ? 'true' : undefined
+                              isJobButtonDisabled(item.check.checkRunId!) || readOnly
+                                ? 'true'
+                                : undefined
                             "
                             :aria-label="`Re-run ${item.check.name}`"
                             :title="`Re-run job ${item.check.name}`"
@@ -647,6 +652,7 @@
                   :repo-reviewers-state="repoReviewersState"
                   :pr-reviewers-state="prReviewersState"
                   :reviewer-load-by-login="reviewerLoadByLogin"
+                  :read-only="readOnly"
                   @load-reviewers="$emit('load-reviewers', $event)"
                   @retry-load="$emit('retry-load-reviewers', $event)"
                   @update-reviewers="
@@ -737,7 +743,7 @@
                     <button
                       type="button"
                       class="qr-submit-btn qr-submit-approve"
-                      :disabled="reviewSubmitState.status === 'submitting'"
+                      :disabled="reviewSubmitState.status === 'submitting' || readOnly"
                       @click="submitQuickReview('APPROVE', quickReview.body)"
                     >
                       {{
@@ -772,7 +778,8 @@
                       :class="{ 'qr-submit-changes': quickReview.event === 'REQUEST_CHANGES' }"
                       :disabled="
                         reviewSubmitState.status === 'submitting' ||
-                        quickReview.body.trim().length === 0
+                        quickReview.body.trim().length === 0 ||
+                        readOnly
                       "
                       @click="submitQuickReview(quickReview.event, quickReview.body)"
                     >
@@ -858,7 +865,7 @@
                         v-if="pr"
                         type="button"
                         class="thread-action-btn"
-                        :disabled="isThreadBusy(thread.id)"
+                        :disabled="isThreadBusy(thread.id) || readOnly"
                         @click="onToggleThreadResolved(thread)"
                       >
                         {{
@@ -922,7 +929,9 @@
                         type="button"
                         class="qr-submit-btn"
                         :disabled="
-                          isThreadBusy(thread.id) || !(replyDrafts[thread.id] ?? '').trim().length
+                          isThreadBusy(thread.id) ||
+                          !(replyDrafts[thread.id] ?? '').trim().length ||
+                          readOnly
                         "
                         @click="submitThreadReply(thread.id)"
                       >
@@ -1059,6 +1068,7 @@ interface Props {
   reviewerLoadByLogin?: Record<string, number>;
   flakyChecks?: FlakyCheckSummary[];
   missionSiblings?: PrView[];
+  readOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -1080,6 +1090,7 @@ const props = withDefaults(defineProps<Props>(), {
   reviewerLoadByLogin: () => ({}),
   flakyChecks: () => [],
   missionSiblings: () => [],
+  readOnly: false,
 });
 
 const emit = defineEmits<{
@@ -1444,7 +1455,7 @@ function submitThreadReply(threadId: string): void {
 }
 
 function onToggleThreadResolved(thread: PrReviewThread): void {
-  if (!props.pr || isThreadBusy(thread.id)) {
+  if (!props.pr || isThreadBusy(thread.id) || props.readOnly) {
     return;
   }
   emit('resolve-thread', props.pr, thread.id, !thread.isResolved);
@@ -1495,7 +1506,7 @@ function toggleAllCheckGroups(): void {
 }
 
 function onSyncClick(): void {
-  if (!props.pr || isSyncBusy.value) {
+  if (!props.pr || isSyncBusy.value || props.readOnly) {
     return;
   }
   emit('sync', props.pr);
@@ -1542,7 +1553,7 @@ const rerunAllAriaLabel = computed<string>(() => {
 });
 
 function onRerunAllClick(): void {
-  if (!props.pr || isRerunAllBusy.value) {
+  if (!props.pr || isRerunAllBusy.value || props.readOnly) {
     return;
   }
   emit('rerun-checks', props.pr);
@@ -1581,7 +1592,7 @@ function jobRerunLabel(jobId: number): string {
 }
 
 function onRerunJobClick(jobId: number): void {
-  if (!props.pr || isJobButtonDisabled(jobId)) {
+  if (!props.pr || isJobButtonDisabled(jobId) || props.readOnly) {
     return;
   }
   emit('rerun-checks', props.pr, { jobId });

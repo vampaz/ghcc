@@ -10,7 +10,7 @@
       class="draft-toggle-btn"
       :class="{ active: !activeDraft, 'active-ready': !activeDraft }"
       :aria-pressed="!activeDraft"
-      :aria-disabled="isBusy ? 'true' : undefined"
+      :aria-disabled="readOnly || isBusy ? 'true' : undefined"
       :aria-label="`Ready — ${prKey}`"
       :title="
         activeDraft ? 'Mark pull request ready for review' : 'Pull request is ready for review'
@@ -29,7 +29,7 @@
       class="draft-toggle-btn"
       :class="{ active: activeDraft, 'active-draft': activeDraft }"
       :aria-pressed="activeDraft"
-      :aria-disabled="isBusy ? 'true' : undefined"
+      :aria-disabled="readOnly || isBusy ? 'true' : undefined"
       :aria-label="`Draft — ${prKey}`"
       :title="activeDraft ? 'Pull request is a draft' : 'Convert pull request to draft'"
       @click="onSelect(true)"
@@ -53,11 +53,13 @@ interface Props {
   isDraft: boolean;
   draftState?: PrDraftState;
   compact?: boolean;
+  readOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   draftState: () => IDLE_PR_DRAFT_STATE,
   compact: false,
+  readOnly: false,
 });
 
 const emit = defineEmits<{
@@ -71,7 +73,7 @@ const activeDraft = computed<boolean>(() =>
 );
 
 function onSelect(targetDraft: boolean): void {
-  if (isBusy.value || targetDraft === props.isDraft) {
+  if (props.readOnly || isBusy.value || targetDraft === props.isDraft) {
     return;
   }
   emit('toggle', targetDraft);

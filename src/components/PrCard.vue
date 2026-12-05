@@ -164,6 +164,7 @@
           compact
           :pr="pr"
           :merge-state="mergeState"
+          :read-only="readOnly"
           @request-merge="(target, method) => $emit('request-merge', target, method)"
         />
 
@@ -171,7 +172,7 @@
           v-if="pr.isDraft"
           type="button"
           class="mark-ready-btn"
-          :aria-disabled="draftState.status === 'updating' ? 'true' : undefined"
+          :aria-disabled="draftState.status === 'updating' || readOnly ? 'true' : undefined"
           :aria-label="`Ready — ${pr.key}`"
           title="Mark pull request ready for review"
           @click="onQuickMarkReady"
@@ -193,7 +194,7 @@
             queued: isRerunQueued,
             rerunning: rerunState.status === 'rerunning',
           }"
-          :aria-disabled="isRerunBusy ? 'true' : undefined"
+          :aria-disabled="isRerunBusy || readOnly ? 'true' : undefined"
           :aria-label="rerunAriaLabel"
           title="Re-run failed GitHub Actions workflow runs"
           @click="onRerunClick"
@@ -215,7 +216,7 @@
             synced: syncState.status === 'synced',
             syncing: syncState.status === 'syncing',
           }"
-          :aria-disabled="isSyncBusy ? 'true' : undefined"
+          :aria-disabled="isSyncBusy || readOnly ? 'true' : undefined"
           :aria-label="syncAriaLabel"
           :title="`Merge ${pr.baseRefName} into ${pr.headRefName}`"
           @click="onSyncClick"
@@ -304,7 +305,7 @@
                 class="card-more-item"
                 role="menuitem"
                 aria-haspopup="menu"
-                :aria-disabled="labelState.status === 'saving' ? 'true' : undefined"
+                :aria-disabled="labelState.status === 'saving' || readOnly ? 'true' : undefined"
                 :aria-label="`Labels — ${pr.key}`"
                 @click="onOverflowOpenLabels"
               >
@@ -319,7 +320,7 @@
                 type="button"
                 class="card-more-item"
                 role="menuitem"
-                :aria-disabled="draftState.status === 'updating' ? 'true' : undefined"
+                :aria-disabled="draftState.status === 'updating' || readOnly ? 'true' : undefined"
                 :aria-label="`${pr.isDraft ? 'Ready' : 'Draft'} — ${pr.key}`"
                 @click="onOverflowDraft"
               >
@@ -333,7 +334,7 @@
                 class="card-more-item"
                 role="menuitem"
                 :aria-disabled="
-                  pr.merge.state === 'conflicting' || mergeState.status === 'merging'
+                  pr.merge.state === 'conflicting' || mergeState.status === 'merging' || readOnly
                     ? 'true'
                     : undefined
                 "
@@ -369,6 +370,7 @@
             :pr="pr"
             :repo-labels-state="repoLabelsState"
             :label-state="labelState"
+            :read-only="readOnly"
             :fallback-anchor="moreTriggerRef"
             @load-labels="$emit('load-labels', $event)"
             @retry-load="$emit('retry-load-labels', $event)"
@@ -459,6 +461,7 @@ interface Props {
   triageState?: PrTriageState;
   sharedCiChecks?: string[];
   recentChange?: { label: string; tone: 'ok' | 'amber' | 'red' | 'blue' | 'muted' } | null;
+  readOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -473,6 +476,7 @@ const props = withDefaults(defineProps<Props>(), {
   triageState: () => IDLE_PR_TRIAGE_STATE,
   sharedCiChecks: () => [],
   recentChange: null,
+  readOnly: false,
 });
 
 const emit = defineEmits<{
@@ -805,7 +809,7 @@ function onOverflowOpenSnooze(): void {
 }
 
 function onOverflowOpenLabels(): void {
-  if (props.labelState.status === 'saving') {
+  if (props.labelState.status === 'saving' || props.readOnly) {
     return;
   }
   closeMoreMenu(false);
@@ -823,7 +827,7 @@ function onOverflowUnsnooze(target: PrView): void {
 }
 
 function onOverflowDraft(): void {
-  if (props.draftState.status === 'updating') {
+  if (props.draftState.status === 'updating' || props.readOnly) {
     return;
   }
   closeMoreMenu(false);
@@ -831,14 +835,18 @@ function onOverflowDraft(): void {
 }
 
 function onQuickMarkReady(): void {
-  if (props.draftState.status === 'updating' || !props.pr.isDraft) {
+  if (props.draftState.status === 'updating' || !props.pr.isDraft || props.readOnly) {
     return;
   }
   emit('toggle-draft', props.pr, false);
 }
 
 function onOverflowMerge(): void {
-  if (props.pr.merge.state === 'conflicting' || props.mergeState.status === 'merging') {
+  if (
+    props.pr.merge.state === 'conflicting' ||
+    props.mergeState.status === 'merging' ||
+    props.readOnly
+  ) {
     return;
   }
   closeMoreMenu(false);
@@ -876,7 +884,7 @@ const rerunAriaLabel = computed<string>(() => {
 });
 
 function onRerunClick(): void {
-  if (isRerunBusy.value) {
+  if (isRerunBusy.value || props.readOnly) {
     return;
   }
   emit('rerun-checks', props.pr);
@@ -905,7 +913,7 @@ const syncAriaLabel = computed<string>(() => {
 });
 
 function onSyncClick(): void {
-  if (isSyncBusy.value) {
+  if (isSyncBusy.value || props.readOnly) {
     return;
   }
   emit('sync', props.pr);

@@ -62,4 +62,34 @@ describe('AppHeader', () => {
     expect(visibleWrapper.emitted('installApp')).toHaveLength(1);
     visibleWrapper.unmount();
   });
+
+  it('emits toggleReadOnly and reflects the pressed state from the readOnly prop', async () => {
+    const baseProps = {
+      viewerLogin: 'vampaz',
+      fetchedAt: '2026-11-24T11:59:00.000Z',
+      nowMs: Date.parse('2026-11-24T12:00:00.000Z'),
+      isStale: false,
+      clientState: 'live' as const,
+      pollIntervalMs: 60000,
+      resolvedTheme: 'dark' as const,
+    };
+
+    const onWrapper = mountWithDeps(AppHeader, {
+      props: { ...baseProps, readOnly: true },
+    });
+    const onToggle = onWrapper.find('.read-only-btn');
+    expect(onToggle.attributes('aria-pressed')).toBe('true');
+    expect(onToggle.classes()).toContain('active');
+    await onToggle.trigger('click');
+    expect(onWrapper.emitted('toggleReadOnly')).toHaveLength(1);
+    onWrapper.unmount();
+
+    const offWrapper = mountWithDeps(AppHeader, {
+      props: { ...baseProps, readOnly: false },
+    });
+    const offToggle = offWrapper.find('.read-only-btn');
+    expect(offToggle.attributes('aria-pressed')).toBe('false');
+    expect(offToggle.classes()).not.toContain('active');
+    offWrapper.unmount();
+  });
 });

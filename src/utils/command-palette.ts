@@ -7,6 +7,7 @@ export interface PaletteCommand {
   subtitle?: string;
   keywords?: string;
   shortcut?: string;
+  disabled?: boolean;
   run: () => void;
 }
 

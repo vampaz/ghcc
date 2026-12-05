@@ -1,0 +1,9 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://127.0.0.1:4330",
+      "localStorage": [{ "name": "ghcc:read-only", "value": "0" }]
+    }
+  ]
+}

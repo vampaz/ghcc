@@ -110,6 +110,23 @@
           <span>Refresh</span>
         </button>
 
+        <button
+          type="button"
+          class="header-btn read-only-btn"
+          :class="{ active: readOnly }"
+          :aria-pressed="readOnly ? 'true' : 'false'"
+          aria-label="Toggle read-only mode"
+          :title="
+            readOnly
+              ? 'Read-only mode is on — git write actions are disabled'
+              : 'Read-only mode is off — git write actions are enabled'
+          "
+          @click="$emit('toggleReadOnly')"
+        >
+          <CarbonIcon name="locked" :size="14" />
+          <span class="read-only-label">Read-only</span>
+        </button>
+
         <div class="header-settings-wrap">
           <button
             :id="settingsTriggerId"
@@ -316,6 +333,7 @@ interface Props {
   serverState?: SnapshotState;
   pollIntervalMs: number;
   resolvedTheme: ResolvedTheme;
+  readOnly?: boolean;
   notificationMode?: NotificationMode;
   canInstallApp?: boolean;
   isInstallingApp?: boolean;
@@ -332,6 +350,7 @@ const props = withDefaults(defineProps<Props>(), {
   nextRefreshAtMs: null,
   recentlyUpdated: false,
   serverState: undefined,
+  readOnly: false,
   notificationMode: 'unsupported',
   canInstallApp: false,
   isInstallingApp: false,
@@ -347,6 +366,7 @@ const emit = defineEmits<{
   openShipRadar: [];
   toggleNotifications: [];
   installApp: [];
+  toggleReadOnly: [];
 }>();
 
 const settingsUid = useId();
@@ -909,6 +929,12 @@ function onMobileOpenPalette(): void {
   color: var(--accent-blue);
 }
 
+.read-only-btn.active {
+  border-color: var(--accent-blue);
+  background-color: var(--accent-blue-bg);
+  color: var(--accent-blue);
+}
+
 .settings-active-dot {
   inline-size: 0.4rem;
   block-size: 0.4rem;
@@ -1146,6 +1172,7 @@ function onMobileOpenPalette(): void {
   .palette-trigger-btn,
   .settings-theme-icon,
   .settings-label-desktop,
+  .read-only-label,
   .rate-gauges {
     display: none;
   }

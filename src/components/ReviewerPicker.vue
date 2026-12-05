@@ -6,6 +6,7 @@
       type="button"
       class="reviewer-picker-trigger"
       :class="{ active: menuOpen, saving: isSaving }"
+      :aria-disabled="readOnly ? 'true' : undefined"
       aria-haspopup="menu"
       :aria-expanded="menuOpen ? 'true' : 'false'"
       :aria-controls="popoverId"
@@ -135,12 +136,14 @@ interface Props {
   repoReviewersState?: RepoReviewersState;
   prReviewersState?: PrReviewersState;
   reviewerLoadByLogin?: Record<string, number>;
+  readOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   repoReviewersState: () => IDLE_REPO_REVIEWERS_STATE,
   prReviewersState: () => IDLE_PR_REVIEWERS_STATE,
   reviewerLoadByLogin: () => ({}),
+  readOnly: false,
 });
 
 const emit = defineEmits<{
@@ -334,6 +337,9 @@ function onTriggerPointerDown(): void {
 }
 
 function onTriggerClick(): void {
+  if (props.readOnly) {
+    return;
+  }
   if (wasOpenOnPointerDown) {
     wasOpenOnPointerDown = false;
     closeMenu(false);
@@ -399,7 +405,12 @@ onUnmounted(() => {
   cursor: pointer;
 }
 
-.reviewer-picker-trigger:hover,
+.reviewer-picker-trigger[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.reviewer-picker-trigger:hover:not([aria-disabled='true']),
 .reviewer-picker-trigger.active {
   border-color: var(--border-strong);
   background-color: var(--bg-surface-hover);

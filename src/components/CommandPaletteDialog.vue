@@ -49,8 +49,12 @@
               type="button"
               role="option"
               class="palette-option"
-              :class="{ active: entry.flatIndex === activeIndex }"
+              :class="{
+                active: entry.flatIndex === activeIndex,
+                disabled: entry.cmd.disabled,
+              }"
               :aria-selected="entry.flatIndex === activeIndex ? 'true' : 'false'"
+              :aria-disabled="entry.cmd.disabled ? 'true' : undefined"
               @mouseenter="activeIndex = entry.flatIndex"
               @click="executeCommand(entry.cmd)"
             >
@@ -178,6 +182,9 @@ function onBackdropClick(event: MouseEvent): void {
 }
 
 function executeCommand(cmd: PaletteCommand): void {
+  if (cmd.disabled) {
+    return;
+  }
   emit('close');
   cmd.run();
 }
@@ -336,6 +343,11 @@ function onPaletteKeydown(event: KeyboardEvent): void {
   color: var(--ink-primary);
   text-align: left;
   cursor: pointer;
+}
+
+.palette-option.disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 .palette-option.active {

@@ -195,6 +195,8 @@ describe('DashboardApp', () => {
 
   beforeEach(() => {
     window.history.replaceState(null, '', '/');
+    // Write-path tests run with read-only off; the read-only test clears the key itself.
+    window.localStorage.setItem('ghcc:read-only', '0');
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       value: vi.fn<typeof window.matchMedia>().mockImplementation((query: string) => ({
@@ -559,6 +561,47 @@ describe('DashboardApp', () => {
     const waitingTile = wrapper.findAll('.kpi-tile')[2]!;
     expect(waitingTile.text()).toContain('oldest 2h');
     expect(waitingTile.text()).not.toContain('oldest 0d');
+
+    wrapper.unmount();
+  });
+
+  it('starts in read-only mode, disables git write controls, and re-enables them from the header toggle', async () => {
+    window.localStorage.removeItem('ghcc:read-only');
+    const behindPr = makePrView({
+      key: 'acme/core-api#101',
+      headRefOid: 'a'.repeat(40),
+      baseRefName: 'master',
+      merge: { state: 'behind', source: 'fresh', checkedAt: '2026-11-24T12:00:00.000Z' },
+      blockers: ['behind-base'],
+      blockerSummary: 'behind base',
+    });
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify(
+          makeSnapshot({
+            pullRequests: [behindPr],
+            counts: { needsMe: 1, ready: 0, waiting: 0, draft: 0 },
+          }),
+        ),
+        { status: 200, headers: { 'content-type': 'application/json', etag: '"ro-1"' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp);
+    await flushPromises();
+
+    const syncBtn = wrapper.find('.action-queue .sync-btn');
+    expect(syncBtn.exists()).toBe(true);
+    expect(syncBtn.attributes('aria-disabled')).toBe('true');
+
+    const toggle = wrapper.find('.read-only-btn');
+    expect(toggle.attributes('aria-pressed')).toBe('true');
+    await toggle.trigger('click');
+    await flushPromises();
+
+    expect(toggle.attributes('aria-pressed')).toBe('false');
+    expect(wrapper.find('.action-queue .sync-btn').attributes('aria-disabled')).toBeUndefined();
 
     wrapper.unmount();
   });

@@ -14,12 +14,14 @@
       :poll-interval-ms="pollIntervalMs"
       :resolved-theme="resolvedTheme"
       :notification-mode="notificationMode"
+      :read-only="readOnly"
       :can-install-app="canInstall"
       :is-installing-app="isInstalling"
       :install-status-message="installStatusMessage"
       :rate-limit="snapshot?.rateLimit"
       @refresh="fetchSnapshot(true)"
       @toggle-theme="toggleTheme"
+      @toggle-read-only="toggleReadOnly"
       @update-poll-interval="setPollIntervalMs"
       @open-palette="openPalette"
       @open-ship-radar="openShipRadar"
@@ -173,6 +175,7 @@
             :triage-states="triageStates"
             :shared-ci-by-key="sharedCiByKey"
             :recent-change-by-key="recentChangeByKey"
+            :read-only="readOnly"
             @select="onSelectPr"
             @toggle-check="onToggleCheck"
             @sync="syncPullRequest"
@@ -213,6 +216,7 @@
                 :reviewer-load-by-login="reviewerLoad.loadByLogin"
                 :flaky-checks="flakyChecks"
                 :mission-siblings="missionSiblingsFor(pr)"
+                :read-only="readOnly"
                 @close="closeInspector"
                 @retry="openInspector"
                 @sync="syncPullRequest"
@@ -251,6 +255,7 @@
               :selected-key="activeKey"
               :now-ms="nowMs"
               :merge-states="mergeStates"
+              :read-only="readOnly"
               @select="onSelectPr"
               @request-merge="openMergeConfirm"
             >
@@ -279,6 +284,7 @@
                   :reviewer-load-by-login="reviewerLoad.loadByLogin"
                   :flaky-checks="flakyChecks"
                   :mission-siblings="missionSiblingsFor(pr)"
+                  :read-only="readOnly"
                   @close="closeInspector"
                   @retry="openInspector"
                   @sync="syncPullRequest"
@@ -342,6 +348,7 @@
                   :reviewer-load-by-login="reviewerLoad.loadByLogin"
                   :flaky-checks="flakyChecks"
                   :mission-siblings="missionSiblingsFor(pr)"
+                  :read-only="readOnly"
                   @close="closeInspector"
                   @retry="openInspector"
                   @sync="syncPullRequest"
@@ -403,6 +410,7 @@
         :reviewer-load-by-login="reviewerLoad.loadByLogin"
         :flaky-checks="flakyChecks"
         :mission-siblings="missionSiblingsFor(selectedPr)"
+        :read-only="readOnly"
         @close="closeInspector"
         @retry="openInspector"
         @sync="syncPullRequest"
@@ -449,6 +457,7 @@
       :selected-pulls="selectedBulkPulls"
       :visible-count="primaryQueuePulls.length"
       :bulk-state="bulkState"
+      :read-only="readOnly"
       @select-all-visible="selectAllVisible"
       @clear-selection="clearBulkSelection"
       @bulk-sync="runBulkSync(selectedBulkPulls)"
@@ -615,6 +624,7 @@ import { useAppBadge } from '@/composables/use-app-badge';
 import { useDashboardState } from '@/composables/use-dashboard-state';
 import { useNotifications } from '@/composables/use-notifications';
 import { usePwaInstall } from '@/composables/use-pwa-install';
+import { useReadOnly } from '@/composables/use-read-only';
 import { useTheme } from '@/composables/use-theme';
 import {
   type BucketFilter,
@@ -766,6 +776,7 @@ async function onConfirmMerge(pr: PrView, mergeMethod: MergeMethod): Promise<voi
 }
 
 const { resolvedTheme, toggleTheme } = useTheme();
+const { readOnly, toggleReadOnly } = useReadOnly();
 const { notificationMode, toggleNotifications, notifyEvents } = useNotifications();
 const { canInstall, isInstalling, installStatusMessage, installApp } = usePwaInstall();
 const recentChanges = ref<SnapshotChangeEvent[]>([]);
@@ -1476,6 +1487,7 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
         title: `Sync ${shortKey} with ${activePr.baseRefName}`,
         subtitle: activePr.title,
         keywords: activePr.key,
+        disabled: readOnly.value,
         run: () => {
           void syncPullRequest(activePr);
         },
@@ -1488,6 +1500,7 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
         title: `Re-run failed CI on ${shortKey}`,
         subtitle: activePr.title,
         keywords: activePr.key,
+        disabled: readOnly.value,
         run: () => {
           void rerunPullChecks(activePr);
         },
@@ -1500,6 +1513,7 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
         title: `Squash and merge ${shortKey}`,
         subtitle: 'Opens confirmation dialog',
         keywords: activePr.key,
+        disabled: readOnly.value,
         run: () => openMergeConfirm(activePr, 'squash'),
       });
     }
@@ -1510,6 +1524,7 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
         ? `Mark ${shortKey} ready for review`
         : `Convert ${shortKey} to draft`,
       keywords: activePr.key,
+      disabled: readOnly.value,
       run: () => {
         void togglePullDraft(activePr, !activePr.isDraft);
       },
@@ -1588,6 +1603,7 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
       id: 'bulk:sync-visible',
       category: 'Bulk Actions',
       title: `Sync all behind PRs in view (${visibleBehind.length})`,
+      disabled: readOnly.value,
       run: () => {
         void runBulkSync(visibleBehind);
       },
@@ -1598,6 +1614,7 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
       id: 'bulk:rerun-visible',
       category: 'Bulk Actions',
       title: `Re-run all failing CI in view (${visibleFailing.length})`,
+      disabled: readOnly.value,
       run: () => {
         void runBulkRerun(visibleFailing);
       },

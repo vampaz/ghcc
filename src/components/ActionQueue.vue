@@ -95,6 +95,7 @@
               :triage-state="triageStates[pr.key]"
               :shared-ci-checks="sharedCiByKey[pr.key]"
               :recent-change="recentChangeByKey[pr.key]"
+              :read-only="readOnly"
               @select="$emit('select', $event)"
               @toggle-check="(target, shiftKey) => $emit('toggle-check', target, shiftKey)"
               @sync="$emit('sync', $event)"
@@ -138,6 +139,7 @@
               :triage-state="triageStates[pr.key]"
               :shared-ci-checks="sharedCiByKey[pr.key]"
               :recent-change="recentChangeByKey[pr.key]"
+              :read-only="readOnly"
               @select="$emit('select', $event)"
               @toggle-check="(target, shiftKey) => $emit('toggle-check', target, shiftKey)"
               @sync="$emit('sync', $event)"
@@ -185,6 +187,7 @@
               :triage-state="triageStates[pr.key]"
               :shared-ci-checks="sharedCiByKey[pr.key]"
               :recent-change="recentChangeByKey[pr.key]"
+              :read-only="readOnly"
               @select="$emit('select', $event)"
               @toggle-check="(target, shiftKey) => $emit('toggle-check', target, shiftKey)"
               @sync="$emit('sync', $event)"
@@ -228,6 +231,7 @@
               :triage-state="triageStates[pr.key]"
               :shared-ci-checks="sharedCiByKey[pr.key]"
               :recent-change="recentChangeByKey[pr.key]"
+              :read-only="readOnly"
               @select="$emit('select', $event)"
               @toggle-check="(target, shiftKey) => $emit('toggle-check', target, shiftKey)"
               @sync="$emit('sync', $event)"
@@ -267,6 +271,7 @@
           :triage-state="triageStates[pr.key]"
           :shared-ci-checks="sharedCiByKey[pr.key]"
           :recent-change="recentChangeByKey[pr.key]"
+          :read-only="readOnly"
           @select="$emit('select', $event)"
           @toggle-check="(target, shiftKey) => $emit('toggle-check', target, shiftKey)"
           @sync="$emit('sync', $event)"
@@ -334,6 +339,7 @@ interface Props {
     string,
     { label: string; tone: 'ok' | 'amber' | 'red' | 'blue' | 'muted' }
   >;
+  readOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -355,6 +361,7 @@ const props = withDefaults(defineProps<Props>(), {
   triageStates: () => ({}),
   sharedCiByKey: () => ({}),
   recentChangeByKey: () => ({}),
+  readOnly: false,
 });
 
 defineEmits<{

@@ -49,6 +49,7 @@
               compact
               :pr="pr"
               :merge-state="getMergeState(pr.key)"
+              :read-only="readOnly"
               @request-merge="(target, method) => $emit('request-merge', target, method)"
             />
           </div>
@@ -75,10 +76,12 @@ interface Props {
   selectedKey: string | null;
   nowMs: number;
   mergeStates?: Record<string, PrMergeState>;
+  readOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   mergeStates: () => ({}),
+  readOnly: false,
 });
 
 defineEmits<{

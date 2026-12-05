@@ -8,6 +8,7 @@
       class="label-picker-trigger"
       :class="{ compact, 'menu-item': menuItem, active: menuOpen, saving: isSaving }"
       :role="menuItem ? 'menuitem' : undefined"
+      :aria-disabled="readOnly ? 'true' : undefined"
       aria-haspopup="menu"
       :aria-expanded="menuOpen ? 'true' : 'false'"
       :aria-controls="popoverId"
@@ -166,6 +167,7 @@ interface Props {
   labelState?: PrLabelsState;
   compact?: boolean;
   menuItem?: boolean;
+  readOnly?: boolean;
   headless?: boolean;
   fallbackAnchor?: HTMLElement | null;
 }
@@ -175,6 +177,7 @@ const props = withDefaults(defineProps<Props>(), {
   labelState: () => IDLE_PR_LABELS_STATE,
   compact: false,
   menuItem: false,
+  readOnly: false,
   headless: false,
   fallbackAnchor: null,
 });
@@ -432,6 +435,9 @@ function onTriggerPointerDown(): void {
 }
 
 function onTriggerClick(): void {
+  if (props.readOnly) {
+    return;
+  }
   if (suppressNextOpen) {
     suppressNextOpen = false;
     closeMenu(false);
@@ -523,7 +529,7 @@ defineExpose({ openMenu, closeMenu });
   font-weight: 500;
 }
 
-.label-picker-trigger.menu-item:hover,
+.label-picker-trigger.menu-item:hover:not([aria-disabled='true']),
 .label-picker-trigger.menu-item.active {
   background-color: var(--bg-surface-hover);
   color: var(--ink-primary);
@@ -559,12 +565,17 @@ defineExpose({ openMenu, closeMenu });
     color 120ms ease;
 }
 
+.label-picker-trigger[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.5;
+}
+
 .label-picker-trigger.compact {
   padding: 0.25rem 0.42rem;
   gap: 0.18rem;
 }
 
-.label-picker-trigger:hover,
+.label-picker-trigger:hover:not([aria-disabled='true']),
 .label-picker-trigger.active {
   background-color: var(--bg-surface-hover);
   border-color: var(--border-strong);

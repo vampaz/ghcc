@@ -52,6 +52,7 @@
             v-if="behindCount > 0"
             type="button"
             class="bulk-btn bulk-btn-blue"
+            :disabled="readOnly"
             @click="$emit('bulk-sync')"
           >
             <CarbonIcon name="renew" :size="13" />
@@ -62,6 +63,7 @@
             v-if="failingCount > 0"
             type="button"
             class="bulk-btn bulk-btn-amber"
+            :disabled="readOnly"
             @click="$emit('bulk-rerun')"
           >
             <CarbonIcon name="renew" :size="13" />
@@ -82,6 +84,7 @@
             v-if="readyForDraftCount > 0"
             type="button"
             class="bulk-btn"
+            :disabled="readOnly"
             @click="$emit('bulk-draft', true)"
           >
             Mark Draft ({{ readyForDraftCount }})
@@ -91,6 +94,7 @@
             v-if="draftCount > 0"
             type="button"
             class="bulk-btn"
+            :disabled="readOnly"
             @click="$emit('bulk-draft', false)"
           >
             Mark Ready ({{ draftCount }})
@@ -111,10 +115,12 @@ interface Props {
   selectedPulls: PrView[];
   visibleCount: number;
   bulkState?: BulkActionState;
+  readOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   bulkState: () => IDLE_BULK_ACTION_STATE,
+  readOnly: false,
 });
 
 defineEmits<{
@@ -203,7 +209,12 @@ const readyForDraftCount = computed<number>(() => props.selectedPulls.length - d
   cursor: pointer;
 }
 
-.bulk-btn:hover {
+.bulk-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.bulk-btn:hover:not(:disabled) {
   background-color: var(--bg-surface-hover);
 }
 

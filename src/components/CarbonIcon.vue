@@ -22,6 +22,7 @@ export type CarbonIconName =
   | 'fit-to-screen'
   | 'in-progress'
   | 'launch'
+  | 'locked'
   | 'maximize'
   | 'moon'
   | 'pin'

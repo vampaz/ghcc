@@ -58,6 +58,7 @@
         :reviewer-load-by-login="reviewerLoadByLogin"
         :flaky-checks="flakyChecks"
         :mission-siblings="missionSiblings"
+        :read-only="readOnly"
         @retry="$emit('retry', $event)"
         @sync="$emit('sync', $event)"
         @rerun-checks="(target, options) => $emit('rerun-checks', target, options)"
@@ -139,6 +140,7 @@
         :reviewer-load-by-login="reviewerLoadByLogin"
         :flaky-checks="flakyChecks"
         :mission-siblings="missionSiblings"
+        :read-only="readOnly"
         @retry="$emit('retry', $event)"
         @sync="$emit('sync', $event)"
         @rerun-checks="(target, options) => $emit('rerun-checks', target, options)"
@@ -235,6 +237,7 @@ interface Props {
   reviewerLoadByLogin?: Record<string, number>;
   flakyChecks?: FlakyCheckSummary[];
   missionSiblings?: PrView[];
+  readOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -256,6 +259,7 @@ const props = withDefaults(defineProps<Props>(), {
   reviewerLoadByLogin: () => ({}),
   flakyChecks: () => [],
   missionSiblings: () => [],
+  readOnly: false,
 });
 
 defineEmits<{
