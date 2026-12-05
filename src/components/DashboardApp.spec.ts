@@ -2929,6 +2929,134 @@ describe('DashboardApp', () => {
     wrapper.unmount();
   });
 
+  it('blocks bulk pre-flight Start after read-only is enabled', async () => {
+    const snap = makeSnapshot();
+    snap.pullRequests[0] = {
+      ...snap.pullRequests[0]!,
+      merge: { state: 'behind', source: 'fresh', checkedAt: '2026-11-24T12:00:00.000Z' },
+    };
+    const syncCalls: string[] = [];
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/update-branch') && (init?.method ?? 'GET') === 'POST') {
+        syncCalls.push(url);
+        return new Response(JSON.stringify({ ok: true }), { status: 202 });
+      }
+      return new Response(JSON.stringify(snap), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: '"preflight-readonly-1"' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    await wrapper
+      .find('.pr-select-checkbox[aria-label="Select acme/core-api#101 for bulk action"]')
+      .trigger('click');
+    await wrapper
+      .find('.pr-select-checkbox[aria-label="Select acme/web-app#202 for bulk action"]')
+      .trigger('click');
+    await flushPromises();
+
+    const bulkBar = wrapper.find('.bulk-action-bar');
+    await bulkBar
+      .findAll('.bulk-btn')
+      .find((b) => b.text().includes('Sync behind'))!
+      .trigger('click');
+    await flushPromises();
+    expect(bulkBar.find('.bulk-preflight-row').exists()).toBe(true);
+
+    await wrapper.find('.read-only-btn').trigger('click');
+    await flushPromises();
+
+    const start = bulkBar
+      .find('.bulk-preflight-row')
+      .findAll('.bulk-btn')
+      .find((b) => b.text().includes('Start'))!;
+    expect(start.attributes('disabled')).toBeDefined();
+    await start.trigger('click');
+    await flushPromises();
+    expect(syncCalls).toHaveLength(0);
+
+    wrapper.unmount();
+  });
+
+  it('blocks retry failed after read-only is enabled', async () => {
+    let fail202 = true;
+    const triageCalls: string[] = [];
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/triage') && (init?.method ?? 'GET') === 'POST') {
+        const match = /^\/api\/pull\/([^/]+)\/([^/]+)\/(\d+)\/triage$/.exec(url);
+        const key = `${match![1]}/${match![2]}#${match![3]}`;
+        triageCalls.push(key);
+        if (key === 'acme/web-app#202' && fail202) {
+          return new Response(JSON.stringify({ error: 'GitHub rate limit exceeded' }), {
+            status: 429,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            key,
+            triage: { pinned: true, pinnedAt: '2026-11-24T12:00:00.000Z', isSnoozed: false },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify(makeSnapshot()), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: '"bulk-readonly-1"' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    await wrapper
+      .find('.pr-select-checkbox[aria-label="Select acme/core-api#101 for bulk action"]')
+      .trigger('click');
+    await wrapper
+      .find('.pr-select-checkbox[aria-label="Select acme/web-app#202 for bulk action"]')
+      .trigger('click');
+    await flushPromises();
+
+    const bulkBar = wrapper.find('.bulk-action-bar');
+    await bulkBar
+      .findAll('.bulk-btn')
+      .find((b) => b.text().includes('Pin'))!
+      .trigger('click');
+    await flushPromises();
+    expect(bulkBar.find('.bulk-done-row').text()).toContain('1 failed');
+    expect(triageCalls).toHaveLength(2);
+
+    await wrapper.find('.read-only-btn').trigger('click');
+    await flushPromises();
+
+    const retry = bulkBar
+      .find('.bulk-done-row')
+      .findAll('button')
+      .find((b) => b.text().includes('Retry failed'))!;
+    expect(retry.attributes('disabled')).toBeDefined();
+    await retry.trigger('click');
+    await flushPromises();
+    expect(triageCalls).toHaveLength(2);
+
+    // Retrying while writable still works once read-only is disabled again.
+    fail202 = false;
+    await wrapper.find('.read-only-btn').trigger('click');
+    await flushPromises();
+    await retry.trigger('click');
+    await flushPromises();
+    expect(triageCalls.filter((key) => key === 'acme/web-app#202')).toHaveLength(2);
+
+    wrapper.unmount();
+  });
+
   it('opens the inspector when clicking anywhere on a PR card surface without double-triggering on buttons', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();

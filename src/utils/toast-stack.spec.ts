@@ -58,9 +58,4 @@ describe('transitionToastStack', () => {
       EMPTY_TOAST_STACK,
     );
   });
-
-  it('clears the stack', () => {
-    const first = transitionToastStack(EMPTY_TOAST_STACK, { type: 'PUSH', toast: makeToast(1) });
-    expect(transitionToastStack(first, { type: 'CLEAR' })).toEqual(EMPTY_TOAST_STACK);
-  });
 });

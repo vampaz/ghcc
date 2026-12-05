@@ -369,7 +369,7 @@ function onPopoverToggle(event: Event): void {
 }
 
 function onToggleReviewer(login: string): void {
-  if (isSaving.value) {
+  if (isSaving.value || props.readOnly) {
     return;
   }
   if (isPendingRequested(login)) {

@@ -1,19 +1,26 @@
 <template>
   <div
+    ref="rootRef"
     class="toast-stack"
     role="log"
     aria-label="Notifications"
     aria-live="polite"
     aria-atomic="false"
-    @mouseenter="emit('pause')"
-    @mouseleave="emit('resume')"
-    @focusin="emit('pause')"
+    @mouseenter="onMouseEnter"
+    @mouseleave="onMouseLeave"
+    @focusin="onFocusIn"
     @focusout="onFocusOut"
   >
     <div v-for="toast in toasts" :key="toast.id" class="toast" :class="`toast-${toast.tone}`">
       <p class="toast-message">{{ toast.message }}</p>
       <div class="toast-controls">
-        <button v-if="toast.action" type="button" class="toast-action-btn" @click="onAction(toast)">
+        <button
+          v-if="toast.action"
+          type="button"
+          class="toast-action-btn"
+          :aria-label="`${toast.action.label}: ${toast.message}`"
+          @click="onAction(toast)"
+        >
           {{ toast.action.label }}
         </button>
         <button
@@ -30,7 +37,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import type { Toast, ToastStackState } from '@/utils/toast-stack';
 
 interface Props {
@@ -45,11 +52,39 @@ const emit = defineEmits<{
   resume: [];
 }>();
 
+const rootRef = ref<HTMLElement | null>(null);
 const toasts = computed<Toast[]>(() => (props.stack.status === 'active' ? props.stack.toasts : []));
 
-function onAction(toast: Toast): void {
-  toast.action?.run();
-  emit('dismiss', toast.id);
+let hoverActive = false;
+let focusActive = false;
+let paused = false;
+
+function syncPaused(): void {
+  const next = hoverActive || focusActive;
+  if (next === paused) {
+    return;
+  }
+  paused = next;
+  if (next) {
+    emit('pause');
+  } else {
+    emit('resume');
+  }
+}
+
+function onMouseEnter(): void {
+  hoverActive = true;
+  syncPaused();
+}
+
+function onMouseLeave(): void {
+  hoverActive = false;
+  syncPaused();
+}
+
+function onFocusIn(): void {
+  focusActive = true;
+  syncPaused();
 }
 
 function onFocusOut(event: FocusEvent): void {
@@ -58,7 +93,29 @@ function onFocusOut(event: FocusEvent): void {
   if (next instanceof Node && root instanceof Node && root.contains(next)) {
     return;
   }
-  emit('resume');
+  focusActive = false;
+  syncPaused();
+}
+
+// Removing the focused toast may not fire focusout, so re-check whenever the stack changes.
+watch(
+  () => props.stack,
+  async () => {
+    if (!focusActive) {
+      return;
+    }
+    await nextTick();
+    const root = rootRef.value;
+    if (!root || !root.contains(document.activeElement)) {
+      focusActive = false;
+      syncPaused();
+    }
+  },
+);
+
+function onAction(toast: Toast): void {
+  toast.action?.run();
+  emit('dismiss', toast.id);
 }
 </script>
 

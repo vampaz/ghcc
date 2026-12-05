@@ -56,6 +56,27 @@ describe('MergeConfirmDialog', () => {
     wrapper.unmount();
   });
 
+  it('blocks merge controls and confirmation in read-only mode', async () => {
+    const wrapper = mountWithDeps(MergeConfirmDialog, {
+      props: { open: true, pr: makePr(), initialMethod: 'squash', readOnly: true },
+      attachTo: document.body,
+    });
+    await flushPromises();
+
+    const radios = wrapper.findAll('input[type="radio"]');
+    expect(radios).toHaveLength(2);
+    for (const radio of radios) {
+      expect((radio.element as HTMLInputElement).disabled).toBe(true);
+    }
+
+    const submit = wrapper.find('.merge-submit-btn');
+    expect(submit.attributes('aria-disabled')).toBe('true');
+    await submit.trigger('click');
+    expect(wrapper.emitted('confirm')).toBeUndefined();
+
+    wrapper.unmount();
+  });
+
   it('ignores Escape while merging and keeps the dialog open', async () => {
     const merging: PrMergeState = { status: 'merging', mergeMethod: 'squash' };
     const wrapper = mountWithDeps(MergeConfirmDialog, {

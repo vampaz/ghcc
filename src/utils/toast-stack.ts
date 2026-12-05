@@ -15,10 +15,7 @@ export interface Toast {
 
 export type ToastStackState = { status: 'empty' } | { status: 'active'; toasts: Toast[] };
 
-export type ToastStackEvent =
-  | { type: 'PUSH'; toast: Toast }
-  | { type: 'DISMISS'; id: number }
-  | { type: 'CLEAR' };
+export type ToastStackEvent = { type: 'PUSH'; toast: Toast } | { type: 'DISMISS'; id: number };
 
 export const EMPTY_TOAST_STACK: ToastStackState = { status: 'empty' };
 export const MAX_VISIBLE_TOASTS = 3;
@@ -41,9 +38,6 @@ export function transitionToastStack(
       }
       const toasts = current.toasts.filter((toast) => toast.id !== event.id);
       return toasts.length === 0 ? EMPTY_TOAST_STACK : { status: 'active', toasts };
-    }
-    case 'CLEAR': {
-      return EMPTY_TOAST_STACK;
     }
   }
 }

@@ -1,12 +1,18 @@
 # ghcc — local pull request dashboard
 
+> **Status: historical v1 design document.** It records the original read-only,
+> local-only plan. The shipped app now supports git write actions (gated by the
+> header read-only toggle), notifications, PWA install, and CI log excerpts.
+> See `README.md` and `UX_PLAN.md` for current behavior.
+
 A local-only web dashboard for the pull requests you own and the ones awaiting your
 review, across every repository `gh` can already reach.
 
 Scope is deliberately narrow:
 
 - **Authored + review-requested only.** No firehose of all PRs in accessible repos.
-- **Read-only.** No merges, no comments, no label edits from the dashboard.
+- **Write-capable with a read-only default.** Git write actions are disabled by the
+  header read-only toggle until explicitly enabled.
 - **Local.** Binds to loopback, single user, no app auth, no deployment.
 
 Measured baseline at planning time: 13 open authored PRs, 3 awaiting review, 62
@@ -28,7 +34,8 @@ Written down so they stay out of the implementation:
 
 - CI log rendering. Link to `detailsUrl` instead.
 - Notifications, tray icons, desktop alerts.
-- Writing to GitHub: merge, approve, comment, rerun, rebase.
+- ~~Writing to GitHub: merge, approve, comment, rerun, rebase.~~ Shipped after v1;
+  write actions are gated by the read-only toggle.
 - Multiple GitHub accounts or org switching.
 - Mobile layout beyond "does not break at 390px".
 - A database. A JSON cache file is enough for a few dozen PRs.

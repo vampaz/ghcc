@@ -124,7 +124,7 @@
           @click="$emit('toggleReadOnly')"
         >
           <CarbonIcon :name="readOnly ? 'locked' : 'unlocked'" :size="14" />
-          <span class="read-only-label">Read-only</span>
+          <span class="read-only-label">{{ readOnly ? 'Read-only' : 'Writes on' }}</span>
         </button>
 
         <div class="header-settings-wrap">

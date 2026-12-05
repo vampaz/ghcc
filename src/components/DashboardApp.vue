@@ -806,6 +806,9 @@ function onUnsnoozePr(pr: PrView): void {
 }
 
 async function onToggleDraft(pr: PrView, nextDraft: boolean): Promise<void> {
+  if (readOnly.value) {
+    return;
+  }
   const ok = await togglePullDraft(pr, nextDraft);
   if (!ok) {
     return;
@@ -846,6 +849,9 @@ function closeMermaidFullscreen(): void {
 }
 
 function openMergeConfirm(pr: PrView, mergeMethod: MergeMethod): void {
+  if (readOnly.value) {
+    return;
+  }
   mergeConfirm.value = { status: 'open', pr, mergeMethod };
 }
 
@@ -854,6 +860,9 @@ function closeMergeConfirm(): void {
 }
 
 async function onConfirmMerge(pr: PrView, mergeMethod: MergeMethod): Promise<void> {
+  if (readOnly.value) {
+    return;
+  }
   const merged = await mergePullRequest(pr, mergeMethod);
   if (merged) {
     closeMergeConfirm();
@@ -1472,6 +1481,9 @@ function retryBulkFailures(): void {
 }
 
 function requestBulkSync(targets: PrView[]): void {
+  if (readOnly.value) {
+    return;
+  }
   const eligible = targets.filter((pr) => pr.merge.state === 'behind');
   if (eligible.length === 0 || bulkState.value.status === 'running') {
     return;
@@ -1491,6 +1503,9 @@ function requestBulkSync(targets: PrView[]): void {
 }
 
 async function runBulkSync(targets: PrView[]): Promise<void> {
+  if (readOnly.value) {
+    return;
+  }
   const eligible = targets.filter((pr) => pr.merge.state === 'behind');
   if (eligible.length === 0 || bulkState.value.status === 'running') {
     return;
@@ -1518,6 +1533,9 @@ async function runBulkSync(targets: PrView[]): Promise<void> {
 }
 
 function requestBulkRerun(targets: PrView[]): void {
+  if (readOnly.value) {
+    return;
+  }
   const eligible = targets.filter((pr) => pr.ci.state === 'failing');
   if (eligible.length === 0 || bulkState.value.status === 'running') {
     return;
@@ -1537,6 +1555,9 @@ function requestBulkRerun(targets: PrView[]): void {
 }
 
 async function runBulkRerun(targets: PrView[]): Promise<void> {
+  if (readOnly.value) {
+    return;
+  }
   const eligible = targets.filter((pr) => pr.ci.state === 'failing');
   if (eligible.length === 0 || bulkState.value.status === 'running') {
     return;
@@ -1631,6 +1652,9 @@ async function runBulkSnooze(targets: PrView[]): Promise<void> {
 }
 
 function requestBulkDraft(targets: PrView[], targetDraft: boolean): void {
+  if (readOnly.value) {
+    return;
+  }
   const eligible = targets.filter((pr) => pr.isDraft !== targetDraft);
   if (eligible.length === 0 || bulkState.value.status === 'running') {
     return;
@@ -1650,6 +1674,9 @@ function requestBulkDraft(targets: PrView[], targetDraft: boolean): void {
 }
 
 async function runBulkDraft(targets: PrView[], targetDraft: boolean): Promise<void> {
+  if (readOnly.value) {
+    return;
+  }
   const eligible = targets.filter((pr) => pr.isDraft !== targetDraft);
   if (eligible.length === 0 || bulkState.value.status === 'running') {
     return;

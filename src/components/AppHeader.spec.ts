@@ -80,6 +80,7 @@ describe('AppHeader', () => {
     const onToggle = onWrapper.find('.read-only-btn');
     expect(onToggle.attributes('aria-pressed')).toBe('true');
     expect(onToggle.classes()).toContain('active');
+    expect(onToggle.find('.read-only-label').text()).toBe('Read-only');
     await onToggle.trigger('click');
     expect(onWrapper.emitted('toggleReadOnly')).toHaveLength(1);
     onWrapper.unmount();
@@ -90,6 +91,7 @@ describe('AppHeader', () => {
     const offToggle = offWrapper.find('.read-only-btn');
     expect(offToggle.attributes('aria-pressed')).toBe('false');
     expect(offToggle.classes()).not.toContain('active');
+    expect(offToggle.find('.read-only-label').text()).toBe('Writes on');
     offWrapper.unmount();
   });
 });

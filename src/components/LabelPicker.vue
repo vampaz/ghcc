@@ -480,7 +480,7 @@ watch(
 );
 
 function onToggleLabel(labelName: string): void {
-  if (isSaving.value) {
+  if (isSaving.value || props.readOnly) {
     return;
   }
   const currentNames = props.pr.labels.map((l) => l.name);

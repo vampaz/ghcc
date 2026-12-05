@@ -59,7 +59,9 @@ describe('ToastStack', () => {
       ],
     };
     const wrapper = mountWithDeps(ToastStack, { props: { stack } });
-    await wrapper.find('.toast-action-btn').trigger('click');
+    const actionButton = wrapper.find('.toast-action-btn');
+    expect(actionButton.attributes('aria-label')).toBe('Undo: Snoozed acme/core-api#101.');
+    await actionButton.trigger('click');
     expect(run).toHaveBeenCalledOnce();
     expect(wrapper.emitted('dismiss')).toEqual([[1]]);
   });
@@ -94,18 +96,29 @@ describe('ToastStack', () => {
     expect(wrapper.emitted('resume')).toEqual([[]]);
   });
 
-  it('does not emit resume when focus moves between controls inside the stack', async () => {
+  it('emits a single pause across internal focus moves and resumes on exit', async () => {
     const wrapper = mountWithDeps(ToastStack, { props: { stack: activeStack() } });
+    const root = wrapper.find('.toast-stack').element;
     const dismissButtons = wrapper.findAll('.toast-dismiss-btn');
-    await wrapper.find('.toast-stack').trigger('focusin');
+
+    root.dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: null }));
     dismissButtons[0]!.element.dispatchEvent(
       new FocusEvent('focusout', {
         bubbles: true,
         relatedTarget: dismissButtons[1]!.element,
       }),
     );
+    dismissButtons[1]!.element.dispatchEvent(
+      new FocusEvent('focusin', { bubbles: true, relatedTarget: null }),
+    );
     await wrapper.vm.$nextTick();
     expect(wrapper.emitted('pause')).toEqual([[]]);
     expect(wrapper.emitted('resume')).toBeUndefined();
+
+    dismissButtons[1]!.element.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: null }),
+    );
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted('resume')).toEqual([[]]);
   });
 });

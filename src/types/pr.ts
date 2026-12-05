@@ -285,6 +285,7 @@ export interface PrDetailResponse {
   isDraft: boolean;
   bodyExcerpt: string;
   bodyHtml: string;
+  /** Checks kept after current-run filtering, plus checks beyond the fetch cap. */
   checksTotalCount: number;
   checks: PrDetailCheck[];
   reviewers: PrReviewerDetail[];

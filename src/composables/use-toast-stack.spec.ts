@@ -77,17 +77,6 @@ describe('useToastStack', () => {
     expect(api.toastStack.value).toEqual({ status: 'empty' });
   });
 
-  it('clearToasts empties the stack and cancels timers', async () => {
-    const { api } = mountHarness();
-    api.pushToast({ message: 'Snoozed acme/core-api#101.' });
-    api.clearToasts();
-    expect(api.toastStack.value).toEqual({ status: 'empty' });
-
-    vi.advanceTimersByTime(10_000);
-    await flushPromises();
-    expect(api.toastStack.value).toEqual({ status: 'empty' });
-  });
-
   it('clears pending timers on unmount', async () => {
     const { api, unmount } = mountHarness();
     api.pushToast({ message: 'Snoozed acme/core-api#101.' });
@@ -118,14 +107,13 @@ describe('useToastStack', () => {
     expect(api.toastStack.value).toEqual({ status: 'empty' });
   });
 
-  it('stays paused until every pause reason resumes', async () => {
+  it('ignores redundant pause calls and resumes once', async () => {
     const { api } = mountHarness();
     api.pushToast({ message: 'Snoozed acme/core-api#101.', durationMs: 6_000 });
 
     vi.advanceTimersByTime(1_000);
     api.pauseToasts();
     api.pauseToasts();
-    api.resumeToasts();
     vi.advanceTimersByTime(60_000);
     await flushPromises();
     expect(api.toastStack.value.status).toBe('active');
