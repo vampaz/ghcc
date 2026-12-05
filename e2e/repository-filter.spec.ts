@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures/app';
 import type { SnapshotResponse } from '../src/types/pr';
 import { makePrDetail, makePrView, makeSnapshot } from './fixtures/snapshot';
 

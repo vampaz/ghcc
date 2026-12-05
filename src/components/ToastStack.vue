@@ -1,6 +1,16 @@
 <template>
-  <div v-if="stack.status === 'active'" class="toast-stack">
-    <div v-for="toast in stack.toasts" :key="toast.id" class="toast" :class="`toast-${toast.tone}`">
+  <div
+    class="toast-stack"
+    role="log"
+    aria-label="Notifications"
+    aria-live="polite"
+    aria-atomic="false"
+    @mouseenter="emit('pause')"
+    @mouseleave="emit('resume')"
+    @focusin="emit('pause')"
+    @focusout="onFocusOut"
+  >
+    <div v-for="toast in toasts" :key="toast.id" class="toast" :class="`toast-${toast.tone}`">
       <p class="toast-message">{{ toast.message }}</p>
       <div class="toast-controls">
         <button v-if="toast.action" type="button" class="toast-action-btn" @click="onAction(toast)">
@@ -9,8 +19,8 @@
         <button
           type="button"
           class="toast-dismiss-btn"
-          aria-label="Dismiss notification"
-          @click="$emit('dismiss', toast.id)"
+          :aria-label="`Dismiss notification: ${toast.message}`"
+          @click="emit('dismiss', toast.id)"
         >
           ×
         </button>
@@ -20,27 +30,41 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { Toast, ToastStackState } from '@/utils/toast-stack';
 
 interface Props {
   stack: ToastStackState;
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
 
 const emit = defineEmits<{
   dismiss: [id: number];
+  pause: [];
+  resume: [];
 }>();
+
+const toasts = computed<Toast[]>(() => (props.stack.status === 'active' ? props.stack.toasts : []));
 
 function onAction(toast: Toast): void {
   toast.action?.run();
   emit('dismiss', toast.id);
 }
+
+function onFocusOut(event: FocusEvent): void {
+  const next = event.relatedTarget;
+  const root = event.currentTarget;
+  if (next instanceof Node && root instanceof Node && root.contains(next)) {
+    return;
+  }
+  emit('resume');
+}
 </script>
 
 <style scoped>
 .toast-stack {
-  position: fixed;
+  position: absolute;
   inset-block-end: max(1rem, env(safe-area-inset-bottom, 0px));
   inset-inline-end: max(1rem, env(safe-area-inset-right, 0px));
   z-index: 80;
@@ -49,6 +73,14 @@ function onAction(toast: Toast): void {
   gap: 0.5rem;
   inline-size: min(22rem, calc(100vw - 2rem));
   pointer-events: none;
+}
+
+/* Mobile layout scrolls the whole document, so anchor toasts to the
+   viewport instead of the (document-tall) workspace body. */
+@media (max-width: 767px) {
+  .toast-stack {
+    position: fixed;
+  }
 }
 
 .toast {

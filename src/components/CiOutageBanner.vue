@@ -42,7 +42,7 @@
             type="button"
             class="outage-dismiss-btn"
             :aria-label="`Dismiss shared CI outage alert for ${outage.checkName}`"
-            @click="$emit('dismiss', outage.id)"
+            @click="$emit('dismiss', outageKey(outage))"
           >
             <CarbonIcon name="close" :size="14" />
           </button>
@@ -68,7 +68,12 @@
           — hidden until you show it.
         </span>
         <div class="outage-actions">
-          <button type="button" class="outage-action-btn" @click="$emit('restore', outage.id)">
+          <button
+            type="button"
+            class="outage-action-btn"
+            :aria-label="`Show shared CI outage alert for ${outage.checkName}`"
+            @click="$emit('restore', outageKey(outage))"
+          >
             Show
           </button>
         </div>
@@ -84,23 +89,28 @@ import type { CiOutageAlert } from '@/types/pr';
 
 interface Props {
   outages: CiOutageAlert[];
-  dismissedIds: ReadonlySet<string>;
+  dismissedKeys: ReadonlySet<string>;
 }
 
 const props = defineProps<Props>();
 
 defineEmits<{
   'filter-outage': [outage: CiOutageAlert];
-  dismiss: [id: string];
-  restore: [id: string];
+  dismiss: [key: string];
+  restore: [key: string];
 }>();
 
+// Dismissal is keyed by the affected PR set so an outage resurfaces when that set changes.
+function outageKey(outage: CiOutageAlert): string {
+  return `${outage.id}::${outage.affectedPrKeys.join(',')}`;
+}
+
 const visibleOutages = computed<CiOutageAlert[]>(() =>
-  props.outages.filter((outage) => !props.dismissedIds.has(outage.id)),
+  props.outages.filter((outage) => !props.dismissedKeys.has(outageKey(outage))),
 );
 
 const dismissedOutages = computed<CiOutageAlert[]>(() =>
-  props.outages.filter((outage) => props.dismissedIds.has(outage.id)),
+  props.outages.filter((outage) => props.dismissedKeys.has(outageKey(outage))),
 );
 </script>
 

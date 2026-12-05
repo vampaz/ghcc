@@ -90,7 +90,7 @@
 
           <CiOutageBanner
             :outages="ciOutages"
-            :dismissed-ids="dismissedOutageIds"
+            :dismissed-keys="dismissedOutageKeys"
             @filter-outage="onFilterOutage"
             @dismiss="onDismissOutage"
             @restore="onRestoreOutage"
@@ -320,6 +320,7 @@
               :pull-requests="waitingPullRequests"
               :selected-key="activeKey"
               :now-ms="nowMs"
+              :read-only="readOnly"
               :sync-states="syncStates"
               :draft-states="draftStates"
               @select="onSelectPr"
@@ -454,6 +455,13 @@
           </p>
         </div>
       </aside>
+
+      <ToastStack
+        :stack="toastStack"
+        @dismiss="dismissToast"
+        @pause="pauseToasts"
+        @resume="resumeToasts"
+      />
     </div>
 
     <BulkActionBar
@@ -581,6 +589,7 @@
       :dependency-warnings="
         mergeConfirm.status === 'open' ? mergeDependencyWarningsFor(mergeConfirm.pr) : []
       "
+      :read-only="readOnly"
       @close="closeMergeConfirm"
       @confirm="onConfirmMerge"
     />
@@ -602,8 +611,6 @@
       @close="closeShipRadar"
       @refresh="loadShipRadar(true)"
     />
-
-    <ToastStack :stack="toastStack" @dismiss="dismissToast" />
 
     <div class="visually-hidden" aria-live="polite" aria-atomic="true">
       {{ announcement }}
@@ -636,7 +643,7 @@ import { useNotifications } from '@/composables/use-notifications';
 import { usePwaInstall } from '@/composables/use-pwa-install';
 import { useReadOnly } from '@/composables/use-read-only';
 import { useTheme } from '@/composables/use-theme';
-import { useToastStack } from '@/composables/use-toast-stack';
+import { type PushToastInput, useToastStack } from '@/composables/use-toast-stack';
 import {
   type BucketFilter,
   toggleAllReposSelection,
@@ -673,6 +680,7 @@ import {
   type SnapshotChangeEvent,
   type SnapshotChangeKind,
 } from '@/utils/snapshot-diff';
+import { UNDO_TOAST_DURATION_MS } from '@/utils/toast-stack';
 import { isPrPinned, isPrSnoozed } from '@/utils/triage';
 
 type MergeConfirmState =
@@ -753,6 +761,7 @@ function onTogglePin(pr: PrView): void {
     }
     pushToast({
       message: pinned ? `Unpinned ${pr.key}.` : `Pinned ${pr.key}.`,
+      durationMs: UNDO_TOAST_DURATION_MS,
       action: {
         label: 'Undo',
         run: () => void updatePullTriage(pr, pinned ? 'pin' : 'unpin'),
@@ -768,6 +777,7 @@ function onSnoozePr(pr: PrView, condition: SnoozeCondition): void {
     }
     pushToast({
       message: `Snoozed ${pr.key}.`,
+      durationMs: UNDO_TOAST_DURATION_MS,
       action: {
         label: 'Undo',
         run: () => void updatePullTriage(pr, 'unsnooze'),
@@ -784,6 +794,7 @@ function onUnsnoozePr(pr: PrView): void {
     }
     pushToast({
       message: `Unsnoozed ${pr.key}.`,
+      durationMs: UNDO_TOAST_DURATION_MS,
       action: previousCondition
         ? {
             label: 'Undo',
@@ -801,6 +812,7 @@ async function onToggleDraft(pr: PrView, nextDraft: boolean): Promise<void> {
   }
   pushToast({
     message: nextDraft ? `Converted ${pr.key} to draft.` : `Marked ${pr.key} ready for review.`,
+    durationMs: UNDO_TOAST_DURATION_MS,
     action: {
       label: 'Undo',
       run: () => {
@@ -858,7 +870,20 @@ async function onConfirmMerge(pr: PrView, mergeMethod: MergeMethod): Promise<voi
 }
 
 const { resolvedTheme, toggleTheme } = useTheme();
-const { toastStack, pushToast, dismissToast } = useToastStack();
+const {
+  toastStack,
+  pushToast: pushStackToast,
+  dismissToast,
+  pauseToasts,
+  resumeToasts,
+} = useToastStack();
+
+// ToastStack is a live region, so clear the hidden announcement region to avoid
+// announcing the same message twice.
+function pushToast(toast: PushToastInput): void {
+  announcement.value = '';
+  pushStackToast(toast);
+}
 const { readOnly, toggleReadOnly } = useReadOnly();
 const { notificationMode, toggleNotifications, notifyEvents } = useNotifications();
 const { canInstall, isInstalling, installStatusMessage, installApp } = usePwaInstall();
@@ -1165,7 +1190,7 @@ function mergeDependencyWarningsFor(pr: PrView | null): string[] {
   }
   return warnings;
 }
-const dismissedOutageIds = ref<Set<string>>(new Set());
+const dismissedOutageKeys = ref<Set<string>>(new Set());
 
 const sharedCiByKey = computed<Record<string, string[]>>(() => {
   const map: Record<string, string[]> = {};
@@ -1184,16 +1209,16 @@ const sharedCiByKey = computed<Record<string, string[]>>(() => {
   return map;
 });
 
-function onDismissOutage(id: string): void {
-  const next = new Set(dismissedOutageIds.value);
-  next.add(id);
-  dismissedOutageIds.value = next;
+function onDismissOutage(key: string): void {
+  const next = new Set(dismissedOutageKeys.value);
+  next.add(key);
+  dismissedOutageKeys.value = next;
 }
 
-function onRestoreOutage(id: string): void {
-  const next = new Set(dismissedOutageIds.value);
-  next.delete(id);
-  dismissedOutageIds.value = next;
+function onRestoreOutage(key: string): void {
+  const next = new Set(dismissedOutageKeys.value);
+  next.delete(key);
+  dismissedOutageKeys.value = next;
 }
 
 function onFilterOutage(outage: CiOutageAlert): void {
@@ -1395,7 +1420,7 @@ function dismissBulkAction(): void {
 
 function confirmBulkPreflight(): void {
   const preflight = bulkPreflight.value;
-  if (!preflight) {
+  if (!preflight || readOnly.value) {
     return;
   }
   bulkPreflight.value = null;
@@ -1414,7 +1439,12 @@ function cancelBulkPreflight(): void {
 
 function retryBulkFailures(): void {
   const run = lastBulkRun.value;
-  if (!run || bulkState.value.status !== 'done' || bulkState.value.failed.length === 0) {
+  if (
+    !run ||
+    readOnly.value ||
+    bulkState.value.status !== 'done' ||
+    bulkState.value.failed.length === 0
+  ) {
     return;
   }
   const failedKeys = new Set(bulkState.value.failed.map((failure) => failure.key));
@@ -1587,7 +1617,7 @@ async function runBulkSnooze(targets: PrView[]): Promise<void> {
   if (snoozedPulls.length > 0) {
     pushToast({
       message: `Snoozed ${snoozedPulls.length} PR${snoozedPulls.length === 1 ? '' : 's'}.`,
-      durationMs: 8_000,
+      durationMs: UNDO_TOAST_DURATION_MS,
       action: {
         label: 'Undo',
         run: () => {
@@ -1993,7 +2023,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 const PROTECTED_INSPECTOR_SELECTOR =
-  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .reviewer-load-panel, .filter-bar, .kpi-strip, .ship-radar-dialog, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .card-actions-popover, .header-settings-popover, .shortcuts-popover, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn';
+  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .reviewer-load-panel, .filter-bar, .kpi-strip, .ship-radar-dialog, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .card-actions-popover, .header-settings-popover, .shortcuts-popover, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn, .read-only-btn, .toast-stack';
 let lastPointerDownProtected = false;
 
 function isProtectedInspectorTarget(target: EventTarget | null): boolean {

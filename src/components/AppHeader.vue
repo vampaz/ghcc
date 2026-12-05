@@ -123,7 +123,7 @@
           "
           @click="$emit('toggleReadOnly')"
         >
-          <CarbonIcon name="locked" :size="14" />
+          <CarbonIcon :name="readOnly ? 'locked' : 'unlocked'" :size="14" />
           <span class="read-only-label">Read-only</span>
         </button>
 

@@ -7,7 +7,7 @@ function readStoredReadOnly(): boolean {
     return true;
   }
   try {
-    const val = window.localStorage.getItem(STORAGE_KEY);
+    const val = window.sessionStorage.getItem(STORAGE_KEY);
     return val === null ? true : val === '1';
   } catch {
     return true;
@@ -21,7 +21,7 @@ export function useReadOnly() {
   function toggleReadOnly(): void {
     readOnly.value = !readOnly.value;
     try {
-      window.localStorage.setItem(STORAGE_KEY, readOnly.value ? '1' : '0');
+      window.sessionStorage.setItem(STORAGE_KEY, readOnly.value ? '1' : '0');
     } catch {
       // Ignore storage errors when site data is blocked.
     }

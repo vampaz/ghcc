@@ -18,7 +18,7 @@
         </div>
       </div>
 
-      <div v-else-if="loadError" class="empty-state queue-failed" role="alert">
+      <div v-else-if="loadError" class="empty-state queue-failed">
         <p class="empty-title">Couldn't load the action queue.</p>
         <p class="empty-hint">{{ loadError }}</p>
         <div class="empty-actions">

@@ -33,6 +33,7 @@ export type CarbonIconName =
   | 'tag'
   | 'terminal'
   | 'time'
+  | 'unlocked'
   | 'warning-alt'
   | 'warning-filled'
   | 'zoom-in'

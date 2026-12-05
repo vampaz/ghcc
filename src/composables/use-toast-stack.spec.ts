@@ -97,4 +97,71 @@ describe('useToastStack', () => {
     await flushPromises();
     expect(api.toastStack.value.status).toBe('active');
   });
+
+  it('pauses auto-dismiss and resumes with the remaining time', async () => {
+    const { api } = mountHarness();
+    api.pushToast({ message: 'Snoozed acme/core-api#101.', durationMs: 6_000 });
+
+    vi.advanceTimersByTime(2_000);
+    api.pauseToasts();
+    vi.advanceTimersByTime(60_000);
+    await flushPromises();
+    expect(api.toastStack.value.status).toBe('active');
+
+    api.resumeToasts();
+    vi.advanceTimersByTime(3_999);
+    await flushPromises();
+    expect(api.toastStack.value.status).toBe('active');
+
+    vi.advanceTimersByTime(1);
+    await flushPromises();
+    expect(api.toastStack.value).toEqual({ status: 'empty' });
+  });
+
+  it('stays paused until every pause reason resumes', async () => {
+    const { api } = mountHarness();
+    api.pushToast({ message: 'Snoozed acme/core-api#101.', durationMs: 6_000 });
+
+    vi.advanceTimersByTime(1_000);
+    api.pauseToasts();
+    api.pauseToasts();
+    api.resumeToasts();
+    vi.advanceTimersByTime(60_000);
+    await flushPromises();
+    expect(api.toastStack.value.status).toBe('active');
+
+    api.resumeToasts();
+    vi.advanceTimersByTime(4_999);
+    await flushPromises();
+    expect(api.toastStack.value.status).toBe('active');
+
+    vi.advanceTimersByTime(1);
+    await flushPromises();
+    expect(api.toastStack.value).toEqual({ status: 'empty' });
+  });
+
+  it('does not auto-dismiss a toast pushed while paused until it resumes', async () => {
+    const { api } = mountHarness();
+    api.pauseToasts();
+    api.pushToast({ message: 'Merged acme/web-app#202.', tone: 'success', durationMs: 6_000 });
+
+    vi.advanceTimersByTime(60_000);
+    await flushPromises();
+    expect(api.toastStack.value.status).toBe('active');
+
+    api.resumeToasts();
+    vi.advanceTimersByTime(6_000);
+    await flushPromises();
+    expect(api.toastStack.value).toEqual({ status: 'empty' });
+  });
+
+  it('ignores resume without a matching pause', async () => {
+    const { api } = mountHarness();
+    api.pushToast({ message: 'Snoozed acme/core-api#101.', durationMs: 6_000 });
+    api.resumeToasts();
+
+    vi.advanceTimersByTime(6_000);
+    await flushPromises();
+    expect(api.toastStack.value).toEqual({ status: 'empty' });
+  });
 });

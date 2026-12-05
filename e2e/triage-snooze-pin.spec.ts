@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures/app';
 import type { PrTriageInfo } from '../src/types/pr';
 import { makePrDetail, makeSnapshot } from './fixtures/snapshot';
 

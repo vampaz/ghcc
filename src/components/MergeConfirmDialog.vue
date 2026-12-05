@@ -57,7 +57,7 @@
             type="radio"
             name="merge-method"
             value="squash"
-            :disabled="isMerging"
+            :disabled="isMerging || readOnly"
           />
           <span class="merge-method-copy">
             <span class="merge-method-name">Squash and merge</span>
@@ -73,7 +73,7 @@
             type="radio"
             name="merge-method"
             value="merge"
-            :disabled="isMerging"
+            :disabled="isMerging || readOnly"
           />
           <span class="merge-method-copy">
             <span class="merge-method-name">Create a merge commit</span>
@@ -103,7 +103,7 @@
           type="button"
           class="merge-submit-btn"
           :class="{ bypass: Boolean(bypassNotice) }"
-          :aria-disabled="isMerging ? 'true' : undefined"
+          :aria-disabled="isMerging || readOnly ? 'true' : undefined"
           @click="onConfirm"
         >
           <progress
@@ -130,11 +130,13 @@ interface Props {
   initialMethod: MergeMethod;
   mergeState?: PrMergeState;
   dependencyWarnings?: string[];
+  readOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   mergeState: () => IDLE_PR_MERGE_STATE,
   dependencyWarnings: () => [],
+  readOnly: false,
 });
 
 const emit = defineEmits<{
@@ -241,7 +243,7 @@ function onCancel(): void {
 }
 
 function onConfirm(): void {
-  if (!props.pr || isMerging.value) {
+  if (!props.pr || isMerging.value || props.readOnly) {
     return;
   }
   emit('confirm', props.pr, chosenMethod.value);

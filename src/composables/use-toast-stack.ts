@@ -16,17 +16,31 @@ export interface PushToastInput {
   action?: ToastAction;
 }
 
+interface ToastTimer {
+  timer: ReturnType<typeof setTimeout> | null;
+  remainingMs: number;
+  startedAt: number;
+}
+
 export function useToastStack() {
   const toastStack = ref<ToastStackState>(EMPTY_TOAST_STACK);
-  const timers = new Map<number, ReturnType<typeof setTimeout>>();
+  const timers = new Map<number, ToastTimer>();
   let nextId = 1;
+  let pauseDepth = 0;
 
   function clearTimer(id: number): void {
-    const timer = timers.get(id);
-    if (timer !== undefined) {
-      clearTimeout(timer);
+    const entry = timers.get(id);
+    if (entry !== undefined) {
+      if (entry.timer !== null) {
+        clearTimeout(entry.timer);
+      }
       timers.delete(id);
     }
+  }
+
+  function startTimer(id: number, entry: ToastTimer): void {
+    entry.startedAt = Date.now();
+    entry.timer = setTimeout(() => dismissToast(id), entry.remainingMs);
   }
 
   function dismissToast(id: number): void {
@@ -55,11 +69,47 @@ export function useToastStack() {
       }
     }
 
-    timers.set(
-      id,
-      setTimeout(() => dismissToast(id), toast.durationMs),
-    );
+    const entry: ToastTimer = {
+      timer: null,
+      remainingMs: toast.durationMs,
+      startedAt: 0,
+    };
+    timers.set(id, entry);
+    if (pauseDepth === 0) {
+      startTimer(id, entry);
+    }
     return id;
+  }
+
+  function pauseToasts(): void {
+    pauseDepth += 1;
+    if (pauseDepth > 1) {
+      return;
+    }
+    const current = Date.now();
+    for (const entry of timers.values()) {
+      if (entry.timer === null) {
+        continue;
+      }
+      clearTimeout(entry.timer);
+      entry.timer = null;
+      entry.remainingMs = Math.max(0, entry.remainingMs - (current - entry.startedAt));
+    }
+  }
+
+  function resumeToasts(): void {
+    if (pauseDepth === 0) {
+      return;
+    }
+    pauseDepth -= 1;
+    if (pauseDepth > 0) {
+      return;
+    }
+    for (const [id, entry] of timers) {
+      if (entry.timer === null) {
+        startTimer(id, entry);
+      }
+    }
   }
 
   function clearToasts(): void {
@@ -70,10 +120,13 @@ export function useToastStack() {
   }
 
   onUnmounted(() => {
-    for (const timerId of timers.keys()) {
-      clearTimer(timerId);
+    for (const entry of timers.values()) {
+      if (entry.timer !== null) {
+        clearTimeout(entry.timer);
+      }
     }
+    timers.clear();
   });
 
-  return { toastStack, pushToast, dismissToast, clearToasts };
+  return { toastStack, pushToast, dismissToast, clearToasts, pauseToasts, resumeToasts };
 }

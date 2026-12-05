@@ -31,6 +31,7 @@
             v-if="bulkState.failed.length > 0"
             type="button"
             class="bulk-btn"
+            :disabled="readOnly"
             @click="$emit('retry-failed')"
           >
             Retry failed
@@ -40,6 +41,7 @@
             type="button"
             class="bulk-link-btn"
             :aria-expanded="failuresOpen ? 'true' : 'false'"
+            aria-controls="bulk-failures-list"
             @click="failuresOpen = !failuresOpen"
           >
             {{
@@ -50,7 +52,11 @@
           </button>
           <button type="button" class="bulk-btn" @click="$emit('dismiss-bulk')">Dismiss</button>
         </div>
-        <ul v-if="failuresOpen && bulkState.failed.length > 0" class="bulk-failure-list">
+        <ul
+          v-if="failuresOpen && bulkState.failed.length > 0"
+          id="bulk-failures-list"
+          class="bulk-failure-list"
+        >
           <li v-for="failure in bulkState.failed" :key="failure.key" class="bulk-failure-item">
             <span class="bulk-failure-key mono-num">{{ failure.key }}</span>
             <span class="bulk-failure-error">{{ failure.error }}</span>
@@ -65,7 +71,12 @@
           of <strong class="mono-num">{{ preflight.totalCount }}</strong> selected —
           {{ preflight.skippedNote }}
         </span>
-        <button type="button" class="bulk-btn bulk-btn-blue" @click="$emit('confirm-preflight')">
+        <button
+          type="button"
+          class="bulk-btn bulk-btn-blue"
+          :disabled="readOnly"
+          @click="$emit('confirm-preflight')"
+        >
           Start
         </button>
         <button type="button" class="bulk-btn" @click="$emit('cancel-preflight')">Cancel</button>

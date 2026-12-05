@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures/app';
 import { makePrDetail, makePrView, makeSnapshot } from './fixtures/snapshot';
 
 test('supports inline review thread reply/resolve and two-step quick approval', async ({

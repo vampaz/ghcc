@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures/app';
 import { makePrDetail, makeSnapshot } from './fixtures/snapshot';
 
 test('surfaces shared CI outage banner, badges affected cards, filters affected PRs, and dismisses cleanly', async ({
@@ -66,7 +66,7 @@ test('surfaces shared CI outage banner, badges affected cards, filters affected 
   await expect(banner.locator('.outage-row-dismissed')).toContainText('Dismissed');
   await expect(banner.getByRole('button', { name: /Filter affected/i })).toHaveCount(0);
 
-  await banner.getByRole('button', { name: 'Show', exact: true }).click();
+  await banner.getByRole('button', { name: /Show shared CI outage alert for/ }).click();
   await expect(banner.locator('.outage-row-dismissed')).toHaveCount(0);
   await expect(banner).toContainText('e2e-suite');
 });

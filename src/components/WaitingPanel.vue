@@ -47,6 +47,7 @@
               :pr-key="pr.key"
               :is-draft="pr.isDraft"
               :draft-state="getDraftState(pr.key)"
+              :read-only="readOnly"
               @toggle="$emit('toggle-draft', pr, $event)"
             />
 
@@ -58,7 +59,7 @@
                 synced: getSyncState(pr.key).status === 'synced',
                 syncing: getSyncState(pr.key).status === 'syncing',
               }"
-              :aria-disabled="isSyncBusy(pr.key) ? 'true' : undefined"
+              :aria-disabled="isSyncBusy(pr.key) || readOnly ? 'true' : undefined"
               :aria-label="syncAriaLabel(pr)"
               :title="`Merge ${pr.baseRefName} into ${pr.headRefName}`"
               @click="onSyncClick(pr)"
@@ -108,6 +109,7 @@ interface Props {
   pullRequests: PrView[];
   selectedKey: string | null;
   nowMs: number;
+  readOnly?: boolean;
   syncStates?: Record<string, PrSyncState>;
   draftStates?: Record<string, PrDraftState>;
 }
@@ -115,6 +117,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   syncStates: () => ({}),
   draftStates: () => ({}),
+  readOnly: false,
 });
 
 const emit = defineEmits<{
@@ -166,7 +169,7 @@ function syncError(prKey: string): string | null {
 }
 
 function onSyncClick(pr: PrView): void {
-  if (isSyncBusy(pr.key)) {
+  if (isSyncBusy(pr.key) || props.readOnly) {
     return;
   }
   emit('sync', pr);

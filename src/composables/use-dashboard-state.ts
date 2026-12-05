@@ -900,7 +900,7 @@ export function useDashboardState(
         if (response.status === 429) {
           setOfflineNotice(
             'rate-limited',
-            'GitHub rate limit reached — snapshot polling paused until the limit resets.',
+            'GitHub rate limit reached — polling retries automatically until the limit resets.',
           );
         } else if (response.status >= 500) {
           setOfflineNotice('server-error', `ghcc server error (HTTP ${response.status}).`);

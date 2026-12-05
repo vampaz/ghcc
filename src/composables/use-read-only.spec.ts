@@ -17,11 +17,11 @@ function mountHarness(): ReturnType<typeof useReadOnly> {
 
 describe('useReadOnly', () => {
   beforeEach(() => {
-    window.localStorage.clear();
+    window.sessionStorage.clear();
   });
 
   afterEach(() => {
-    window.localStorage.clear();
+    window.sessionStorage.clear();
   });
 
   it('starts in read-only mode and persists each toggle', () => {
@@ -30,15 +30,15 @@ describe('useReadOnly', () => {
 
     api.toggleReadOnly();
     expect(api.readOnly.value).toBe(false);
-    expect(window.localStorage.getItem('ghcc:read-only')).toBe('0');
+    expect(window.sessionStorage.getItem('ghcc:read-only')).toBe('0');
 
     api.toggleReadOnly();
     expect(api.readOnly.value).toBe(true);
-    expect(window.localStorage.getItem('ghcc:read-only')).toBe('1');
+    expect(window.sessionStorage.getItem('ghcc:read-only')).toBe('1');
   });
 
   it('hydrates a stored write-enabled preference on mount', () => {
-    window.localStorage.setItem('ghcc:read-only', '0');
+    window.sessionStorage.setItem('ghcc:read-only', '0');
     const api = mountHarness();
     expect(api.readOnly.value).toBe(false);
   });

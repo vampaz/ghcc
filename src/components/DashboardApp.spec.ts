@@ -196,7 +196,7 @@ describe('DashboardApp', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/');
     // Write-path tests run with read-only off; the read-only test clears the key itself.
-    window.localStorage.setItem('ghcc:read-only', '0');
+    window.sessionStorage.setItem('ghcc:read-only', '0');
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       value: vi.fn<typeof window.matchMedia>().mockImplementation((query: string) => ({
@@ -590,7 +590,7 @@ describe('DashboardApp', () => {
   });
 
   it('starts in read-only mode, disables git write controls, and re-enables them from the header toggle', async () => {
-    window.localStorage.removeItem('ghcc:read-only');
+    window.sessionStorage.removeItem('ghcc:read-only');
     const behindPr = makePrView({
       key: 'acme/core-api#101',
       headRefOid: 'a'.repeat(40),
@@ -2971,7 +2971,7 @@ describe('DashboardApp', () => {
     wrapper.unmount();
   });
 
-  it('displays shared CI outage banner, badges affected cards, filters affected PRs, and supports dismiss', async () => {
+  it('displays shared CI outage banner, badges affected cards, filters affected PRs, supports dismiss, and resurfaces when the affected set changes', async () => {
     const snap = makeSnapshot({
       ciOutages: [
         {
@@ -2989,6 +2989,24 @@ describe('DashboardApp', () => {
     snap.pullRequests[0]!.ci.failing = [
       { name: 'e2e-suite', url: 'https://github.com/acme/core-api/runs/1' },
     ];
+    const snapExpanded = makeSnapshot({
+      ciOutages: [
+        {
+          id: 'acme/core-api::e2e-suite',
+          repository: 'acme/core-api',
+          checkName: 'e2e-suite',
+          affectedCount: 4,
+          affectedPrKeys: [
+            'acme/core-api#101',
+            'acme/core-api#102',
+            'acme/core-api#103',
+            'acme/web-app#202',
+          ],
+          authors: ['vampaz', 'ana', 'leo'],
+          sampleUrl: 'https://github.com/acme/core-api/runs/1',
+        },
+      ],
+    });
 
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();
@@ -2996,6 +3014,12 @@ describe('DashboardApp', () => {
         return new Response(JSON.stringify({ presets: [] }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/refresh') {
+        return new Response(JSON.stringify(snapExpanded), {
+          status: 200,
+          headers: { 'content-type': 'application/json', etag: '"outage-2"' },
         });
       }
       return new Response(JSON.stringify(snap), {
@@ -3033,6 +3057,17 @@ describe('DashboardApp', () => {
 
     // Show restores the outage row and removes the dismissed note
     await dismissedNote.find('.outage-action-btn').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.outage-row-dismissed').exists()).toBe(false);
+    expect(wrapper.find('.outage-strip').text()).toContain('e2e-suite');
+
+    // Dismiss again, then a refresh whose affected-PR set changed resurfaces the
+    // outage: the new signature key no longer matches the dismissed one.
+    await wrapper.find('.outage-dismiss-btn').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.outage-row-dismissed').exists()).toBe(true);
+
+    await wrapper.find('.refresh-btn').trigger('click');
     await flushPromises();
     expect(wrapper.find('.outage-row-dismissed').exists()).toBe(false);
     expect(wrapper.find('.outage-strip').text()).toContain('e2e-suite');

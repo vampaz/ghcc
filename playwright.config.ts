@@ -12,8 +12,6 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     trace: 'on-first-retry',
-    // Read-only mode defaults on; e2e specs exercise git write controls.
-    storageState: 'e2e/storage-state.json',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {

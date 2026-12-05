@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures/app';
 import { makePrDetail, makeSnapshot } from './fixtures/snapshot';
 
 test('tracks what just changed across polls and lets users jump straight to the changed PR', async ({

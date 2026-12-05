@@ -1223,7 +1223,7 @@ const inspectorTabs = computed<
   const failingCount = detail
     ? detail.checks.filter((c) => c.bucket === 'failing').length
     : (props.pr?.ci.failing.length ?? 0);
-  const totalChecks = detail ? detail.checksTotalCount : 0;
+  const totalChecks = detail ? detail.checks.length : 0;
   const unresolvedCount = detail
     ? (detail.reviewThreads ?? []).filter((t) => !t.isResolved).length
     : (props.pr?.unresolvedThreadCount ?? 0);

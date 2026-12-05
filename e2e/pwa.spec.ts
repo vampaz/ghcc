@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures/app';
 import { makeSnapshot } from './fixtures/snapshot';
 
 test('serves valid web app manifest, icons, theme-color, and live title badge count', async ({

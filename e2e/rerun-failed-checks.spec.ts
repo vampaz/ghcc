@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures/app';
 import { makePrDetail, makeSnapshot } from './fixtures/snapshot';
 
 test('re-runs failed CI from both the PR card and individual failing job in the inspector', async ({
