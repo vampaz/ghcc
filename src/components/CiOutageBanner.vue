@@ -1,6 +1,6 @@
 <template>
   <section
-    v-if="visibleOutages.length > 0"
+    v-if="visibleOutages.length > 0 || dismissedOutages.length > 0"
     class="outage-strip"
     aria-label="Shared CI failure alerts"
   >
@@ -42,9 +42,34 @@
             type="button"
             class="outage-dismiss-btn"
             :aria-label="`Dismiss shared CI outage alert for ${outage.checkName}`"
-            @click="$emit('dismiss', outageSignature(outage))"
+            @click="$emit('dismiss', outage.id)"
           >
             <CarbonIcon name="close" :size="14" />
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-for="outage in dismissedOutages"
+        :key="outage.id"
+        class="outage-row outage-row-dismissed"
+        role="status"
+      >
+        <span class="outage-badge dismissed">
+          <CarbonIcon name="checkmark-filled" :size="13" />
+          <span>Shared CI Outage · Dismissed</span>
+        </span>
+        <span class="outage-msg">
+          <strong class="mono-num">{{ outage.checkName }}</strong>
+          is failing on
+          <strong class="mono-num">{{ outage.affectedCount }}</strong>
+          open PRs in
+          <span class="mono-num">{{ outage.repository }}</span>
+          — hidden until you show it.
+        </span>
+        <div class="outage-actions">
+          <button type="button" class="outage-action-btn" @click="$emit('restore', outage.id)">
+            Show
           </button>
         </div>
       </div>
@@ -59,22 +84,23 @@ import type { CiOutageAlert } from '@/types/pr';
 
 interface Props {
   outages: CiOutageAlert[];
-  dismissedSignatures: ReadonlySet<string>;
+  dismissedIds: ReadonlySet<string>;
 }
 
 const props = defineProps<Props>();
 
 defineEmits<{
   'filter-outage': [outage: CiOutageAlert];
-  dismiss: [signature: string];
+  dismiss: [id: string];
+  restore: [id: string];
 }>();
 
-function outageSignature(outage: CiOutageAlert): string {
-  return `${outage.id}::${outage.affectedPrKeys.join(',')}`;
-}
-
 const visibleOutages = computed<CiOutageAlert[]>(() =>
-  props.outages.filter((outage) => !props.dismissedSignatures.has(outageSignature(outage))),
+  props.outages.filter((outage) => !props.dismissedIds.has(outage.id)),
+);
+
+const dismissedOutages = computed<CiOutageAlert[]>(() =>
+  props.outages.filter((outage) => props.dismissedIds.has(outage.id)),
 );
 </script>
 
@@ -179,6 +205,20 @@ const visibleOutages = computed<CiOutageAlert[]>(() =>
 .outage-dismiss-btn:hover {
   background-color: var(--bg-surface-hover);
   color: var(--ink-primary);
+}
+
+.outage-row-dismissed {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface);
+}
+
+.outage-row-dismissed .outage-msg {
+  color: var(--ink-secondary);
+}
+
+.outage-badge.dismissed {
+  color: var(--ink-muted);
 }
 
 @media (max-width: 639px) {

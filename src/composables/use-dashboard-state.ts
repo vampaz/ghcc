@@ -30,6 +30,13 @@ import { sortPullsPinnedFirst } from '@/utils/triage';
 
 export type ClientUiState = 'initializing' | 'live' | 'refreshing' | 'offline';
 
+export type OfflineNoticeKind = 'unreachable' | 'rate-limited' | 'server-error';
+
+export interface OfflineNotice {
+  kind: OfflineNoticeKind;
+  message: string;
+}
+
 export type InspectorState =
   | { status: 'closed'; key: null; detail: null; error: null }
   | { status: 'loading'; key: string; detail: PrDetailResponse | null; error: null }
@@ -424,7 +431,7 @@ export function useDashboardState(
   const nowMs = ref<number>(Date.now());
   const nextRefreshAtMs = ref<number | null>(null);
   const recentlyUpdated = ref<boolean>(false);
-  const offlineMessage = ref<string | null>(null);
+  const offlineNotice = ref<OfflineNotice | null>(null);
   const refreshCooldownNotice = ref<string | null>(null);
   const announcement = ref<string>('');
   const syncStates = ref<Record<string, PrSyncState>>({});
@@ -827,6 +834,13 @@ export function useDashboardState(
     }, RECENTLY_UPDATED_DURATION_MS);
   }
 
+  function setOfflineNotice(kind: OfflineNoticeKind, message: string): void {
+    offlineNotice.value = {
+      kind,
+      message: snapshot.value !== null ? `${message} Showing last known snapshot.` : message,
+    };
+  }
+
   async function fetchSnapshot(
     force = false,
     options: { waitForServer?: boolean } = {},
@@ -862,7 +876,7 @@ export function useDashboardState(
           refreshCooldownNotice.value =
             errBody.error ??
             `Refresh cooldown active. Try again in ${errBody.retryAfterSeconds ?? 10}s.`;
-          offlineMessage.value = null;
+          offlineNotice.value = null;
           clientState.value = 'live';
           return;
         }
@@ -876,14 +890,25 @@ export function useDashboardState(
       }
 
       if (response.status === 304) {
-        offlineMessage.value = null;
+        offlineNotice.value = null;
         clientState.value = 'live';
         nowMs.value = Date.now();
         return;
       }
 
       if (!response.ok) {
-        throw new Error(`Dashboard server returned HTTP ${response.status}`);
+        if (response.status === 429) {
+          setOfflineNotice(
+            'rate-limited',
+            'GitHub rate limit reached — snapshot polling paused until the limit resets.',
+          );
+        } else if (response.status >= 500) {
+          setOfflineNotice('server-error', `ghcc server error (HTTP ${response.status}).`);
+        } else {
+          setOfflineNotice('server-error', `Dashboard server returned HTTP ${response.status}.`);
+        }
+        clientState.value = 'offline';
+        return;
       }
 
       const previousFetchedAt = snapshot.value?.fetchedAt ?? null;
@@ -900,7 +925,7 @@ export function useDashboardState(
         !force && !options.waitForServer && response.headers.get('x-ghcc-refreshing') === '1';
 
       snapshot.value = data;
-      offlineMessage.value = null;
+      offlineNotice.value = null;
       clientState.value = serverStillRefreshing ? 'refreshing' : 'live';
       nowMs.value = Date.now();
       if (
@@ -920,9 +945,8 @@ export function useDashboardState(
       if (serverStillRefreshing) {
         pendingWaitForServerRefresh = true;
       }
-    } catch (error) {
-      offlineMessage.value =
-        error instanceof Error ? error.message : 'Local ghcc server is unreachable';
+    } catch {
+      setOfflineNotice('unreachable', 'Local ghcc server is unreachable.');
       clientState.value = 'offline';
     } finally {
       fetchInFlight = false;
@@ -1944,7 +1968,7 @@ export function useDashboardState(
     clearPollTimer();
     nextRefreshAtMs.value = null;
     clientState.value = 'offline';
-    offlineMessage.value = 'Browser is offline — waiting for network connection';
+    setOfflineNotice('unreachable', 'Browser is offline — waiting for network connection.');
   }
 
   async function togglePullAutoMerge(
@@ -2109,7 +2133,7 @@ export function useDashboardState(
     recentlyUpdated,
     pollIntervalMs,
     isStale,
-    offlineMessage,
+    offlineNotice,
     refreshCooldownNotice,
     announcement,
     inspector,

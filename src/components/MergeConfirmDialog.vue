@@ -4,6 +4,7 @@
     class="merge-confirm-dialog"
     aria-labelledby="merge-confirm-title"
     @close="onDialogClose"
+    @cancel.prevent="onCancel"
   >
     <div v-if="pr" class="merge-dialog-content">
       <h1 id="merge-confirm-title" class="merge-dialog-title">Confirm pull request merge</h1>
@@ -222,7 +223,7 @@ function onDialogClose(): void {
   if (dialog) {
     dialog.returnValue = '';
   }
-  if (props.open) {
+  if (props.open && !isMerging.value) {
     emit('close');
   }
 }

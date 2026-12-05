@@ -1,11 +1,9 @@
 <template>
   <div v-if="hasAlerts" class="warning-strip" role="alert">
     <div class="warning-items">
-      <div v-if="offlineMessage" class="warning-row" data-severity="error">
-        <span class="warning-tag">Offline</span>
-        <span class="warning-msg">
-          Local ghcc server unreachable ({{ offlineMessage }}). Showing last known snapshot.
-        </span>
+      <div v-if="offlineNotice" class="warning-row" data-severity="error">
+        <span class="warning-tag">{{ offlineTagLabel }}</span>
+        <span class="warning-msg">{{ offlineNotice.message }}</span>
         <button type="button" class="retry-btn" @click="$emit('retry')">Retry</button>
       </div>
 
@@ -53,13 +51,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import CarbonIcon from '@/components/CarbonIcon.vue';
+import type { OfflineNotice } from '@/composables/use-dashboard-state';
 import type { RateLimitBucket, SnapshotState, SnapshotWarning, WarningCode } from '@/types/pr';
 import { formatResetCountdown } from '@/utils/format';
 
 interface Props {
   serverState?: SnapshotState;
   warnings?: SnapshotWarning[];
-  offlineMessage?: string | null;
+  offlineNotice?: OfflineNotice | null;
   refreshCooldownNotice?: string | null;
   graphqlRateLimit?: RateLimitBucket | null;
   nowMs: number;
@@ -68,7 +67,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   serverState: undefined,
   warnings: () => [],
-  offlineMessage: null,
+  offlineNotice: null,
   refreshCooldownNotice: null,
   graphqlRateLimit: null,
 });
@@ -79,10 +78,21 @@ defineEmits<{
 
 const hasAlerts = computed<boolean>(() => {
   return (
-    Boolean(props.offlineMessage) ||
+    Boolean(props.offlineNotice) ||
     Boolean(props.refreshCooldownNotice) ||
     props.warnings.length > 0
   );
+});
+
+const offlineTagLabel = computed<string>(() => {
+  switch (props.offlineNotice?.kind) {
+    case 'rate-limited':
+      return 'Rate Limited';
+    case 'server-error':
+      return 'Server Error';
+    default:
+      return 'Offline';
+  }
 });
 
 const resetIn = computed<string>(() => {

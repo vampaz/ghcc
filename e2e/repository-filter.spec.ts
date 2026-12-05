@@ -141,8 +141,10 @@ test('restores the repository filter from the URL, collapses the rail in Team vi
 
   await page.keyboard.press('Escape');
 
-  await expect(trigger).toContainText('All repos');
-  await expect(allButton).toHaveAttribute('aria-pressed', 'true');
+  // Escape is scoped to the popover and no longer clears the repo filter
+  await expect(trigger).toContainText('core-api');
+  await expect(trigger).not.toContainText('All repos');
+  await expect(allButton).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.context-rail')).toHaveCount(1);
 });
 

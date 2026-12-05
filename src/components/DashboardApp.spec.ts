@@ -532,6 +532,30 @@ describe('DashboardApp', () => {
     wrapper.unmount();
   });
 
+  it('keeps active filters when Escape is pressed with nothing else open', async () => {
+    const snap = makeSnapshot();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(snap), { status: 200 })),
+    );
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    const search = wrapper.find<HTMLInputElement>('#pr-search');
+    await search.setValue('dark');
+    await flushPromises();
+    expect(wrapper.findAll('.action-queue .pr-card')).toHaveLength(1);
+
+    // Global Escape no longer clears filters; it only closes panels, selection, or search
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await flushPromises();
+    expect(search.element.value).toBe('dark');
+    expect(wrapper.findAll('.action-queue .pr-card')).toHaveLength(1);
+
+    wrapper.unmount();
+  });
+
   it('displays sub-day oldest waiting age in KPI tile instead of 0d', async () => {
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
     const snap = makeSnapshot({
@@ -2743,10 +2767,96 @@ describe('DashboardApp', () => {
     expect(wrapper.findAll('.action-queue .pr-card')).toHaveLength(1);
     expect(wrapper.find('.action-queue .pr-card').text()).toContain('acme/core-api#101');
 
-    // Dismissing hides the outage banner
+    // Dismissing hides the visible row but keeps a muted dismissed note with Show
     await banner.find('.outage-dismiss-btn').trigger('click');
     await flushPromises();
-    expect(wrapper.find('.outage-strip').exists()).toBe(false);
+    const dismissedNote = wrapper.find('.outage-row-dismissed');
+    expect(dismissedNote.exists()).toBe(true);
+    expect(dismissedNote.text()).toContain('Dismissed');
+    expect(dismissedNote.text()).toContain('3');
+    expect(wrapper.find('.outage-dismiss-btn').exists()).toBe(false);
+
+    // Show restores the outage row and removes the dismissed note
+    await dismissedNote.find('.outage-action-btn').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.outage-row-dismissed').exists()).toBe(false);
+    expect(wrapper.find('.outage-strip').text()).toContain('e2e-suite');
+
+    wrapper.unmount();
+  });
+
+  it('shows a failed queue state with Retry when the first snapshot load fails, and recovers', async () => {
+    const snap = makeSnapshot();
+    let snapshotCalls = 0;
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/presets') {
+        return new Response(JSON.stringify({ presets: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/refresh')) {
+        return new Response(JSON.stringify(snap), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      snapshotCalls += 1;
+      if (snapshotCalls === 1) {
+        return new Response(JSON.stringify({ error: 'boom' }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify(snap), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    const failed = wrapper.find('.queue-failed');
+    expect(failed.exists()).toBe(true);
+    expect(failed.text()).toContain("Couldn't load the action queue.");
+    expect(failed.text()).toContain('ghcc server error (HTTP 500).');
+    expect(wrapper.find('.warning-strip').text()).toContain('Server Error');
+    expect(wrapper.find('.action-queue .pr-card').exists()).toBe(false);
+
+    await failed.find('.empty-action-btn').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('.queue-failed').exists()).toBe(false);
+    expect(wrapper.findAll('.action-queue .pr-card').length).toBeGreaterThan(0);
+    expect(wrapper.find('.warning-strip').exists()).toBe(false);
+
+    wrapper.unmount();
+  });
+
+  it('labels a 429 snapshot response as rate limited in the warning strip', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/presets') {
+        return new Response(JSON.stringify({ presets: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ error: 'rate limited' }), {
+        status: 429,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    expect(wrapper.find('.warning-strip').text()).toContain('Rate Limited');
+    expect(wrapper.find('.queue-failed').text()).toContain('GitHub rate limit reached');
 
     wrapper.unmount();
   });

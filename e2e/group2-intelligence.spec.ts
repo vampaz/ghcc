@@ -61,7 +61,14 @@ test('surfaces shared CI outage banner, badges affected cards, filters affected 
   await expect(page.locator('.action-queue .pr-card')).toContainText('acme/core-api#101');
 
   await banner.getByRole('button', { name: /Dismiss shared CI outage alert/i }).click();
-  await expect(banner).toBeHidden();
+  // Dismissal keeps a muted note with the affected count and a Show action
+  await expect(banner.locator('.outage-row-dismissed')).toBeVisible();
+  await expect(banner.locator('.outage-row-dismissed')).toContainText('Dismissed');
+  await expect(banner.getByRole('button', { name: /Filter affected/i })).toHaveCount(0);
+
+  await banner.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(banner.locator('.outage-row-dismissed')).toHaveCount(0);
+  await expect(banner).toContainText('e2e-suite');
 });
 
 test('badges known flaky CI checks on PR cards and inside the inspector', async ({ page }) => {

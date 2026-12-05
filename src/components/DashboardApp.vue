@@ -81,7 +81,7 @@
           <WarningStrip
             :server-state="snapshot?.state"
             :warnings="snapshot?.warnings"
-            :offline-message="offlineMessage"
+            :offline-notice="offlineNotice"
             :refresh-cooldown-notice="refreshCooldownNotice"
             :graphql-rate-limit="snapshot?.rateLimit.graphql"
             :now-ms="nowMs"
@@ -90,9 +90,10 @@
 
           <CiOutageBanner
             :outages="ciOutages"
-            :dismissed-signatures="dismissedOutageSignatures"
+            :dismissed-ids="dismissedOutageIds"
             @filter-outage="onFilterOutage"
             @dismiss="onDismissOutage"
+            @restore="onRestoreOutage"
           />
 
           <RecentChangesStrip
@@ -156,6 +157,7 @@
             :checked-keys="checkedKeys"
             :now-ms="nowMs"
             :is-loading="clientState === 'initializing' && !snapshot"
+            :load-error="queueLoadError"
             :active-bucket="bucket"
             :has-filters="hasActiveFilters"
             :has-search-query="q.trim().length > 0"
@@ -190,6 +192,7 @@
             @unsnooze="onUnsnoozePr"
             @show-snoozed="snoozed = true"
             @select-bucket="onSelectBucket"
+            @retry="fetchSnapshot(true)"
           >
             <template #inline-inspector="{ pr }">
               <PrInspector
@@ -550,7 +553,7 @@
               </div>
               <div>
                 <dt><kbd>Esc</kbd></dt>
-                <dd>Close panel or clear filters</dd>
+                <dd>Close panel, selection, or search</dd>
               </div>
             </dl>
           </div>
@@ -676,7 +679,7 @@ const {
   recentlyUpdated,
   pollIntervalMs,
   isStale,
-  offlineMessage,
+  offlineNotice,
   refreshCooldownNotice,
   announcement,
   inspector,
@@ -1076,7 +1079,7 @@ function mergeDependencyWarningsFor(pr: PrView | null): string[] {
   }
   return warnings;
 }
-const dismissedOutageSignatures = ref<Set<string>>(new Set());
+const dismissedOutageIds = ref<Set<string>>(new Set());
 
 const sharedCiByKey = computed<Record<string, string[]>>(() => {
   const map: Record<string, string[]> = {};
@@ -1095,10 +1098,16 @@ const sharedCiByKey = computed<Record<string, string[]>>(() => {
   return map;
 });
 
-function onDismissOutage(signature: string): void {
-  const next = new Set(dismissedOutageSignatures.value);
-  next.add(signature);
-  dismissedOutageSignatures.value = next;
+function onDismissOutage(id: string): void {
+  const next = new Set(dismissedOutageIds.value);
+  next.add(id);
+  dismissedOutageIds.value = next;
+}
+
+function onRestoreOutage(id: string): void {
+  const next = new Set(dismissedOutageIds.value);
+  next.delete(id);
+  dismissedOutageIds.value = next;
 }
 
 function onFilterOutage(outage: CiOutageAlert): void {
@@ -1458,6 +1467,12 @@ const hasActiveFilters = computed<boolean>(() => {
   );
 });
 
+const queueLoadError = computed<string | null>(() =>
+  clientState.value === 'offline' && snapshot.value === null
+    ? (offlineNotice.value?.message ?? 'The snapshot request failed.')
+    : null,
+);
+
 const focusedOrSelectedPr = computed<PrView | null>(() => {
   if (!activeKey.value) {
     return null;
@@ -1695,7 +1710,6 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
       id: 'app:reset-filters',
       category: 'App',
       title: 'Reset all filters',
-      shortcut: 'Esc',
       run: resetFilters,
     },
   );
@@ -1854,9 +1868,6 @@ function onGlobalKeydown(event: KeyboardEvent): void {
         event.target.blur();
       }
       return;
-    }
-    if (hasActiveFilters.value) {
-      resetFilters();
     }
     return;
   }

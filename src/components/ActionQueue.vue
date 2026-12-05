@@ -9,7 +9,22 @@
     </div>
 
     <div class="queue-scroll app-scroll">
-      <div v-if="isLoading" class="empty-state">Loading pull request snapshot from GitHub...</div>
+      <div v-if="isLoading" class="queue-skeleton" role="status">
+        <span class="visually-hidden">Loading pull request snapshot from GitHub...</span>
+        <div v-for="n in 3" :key="n" class="skeleton-card" aria-hidden="true">
+          <div class="skeleton-line skeleton-line--title"></div>
+          <div class="skeleton-line"></div>
+          <div class="skeleton-line skeleton-line--short"></div>
+        </div>
+      </div>
+
+      <div v-else-if="loadError" class="empty-state queue-failed" role="alert">
+        <p class="empty-title">Couldn't load the action queue.</p>
+        <p class="empty-hint">{{ loadError }}</p>
+        <div class="empty-actions">
+          <button type="button" class="empty-action-btn" @click="$emit('retry')">Retry</button>
+        </div>
+      </div>
 
       <div
         v-else-if="pullRequests.length === 0"
@@ -317,6 +332,7 @@ interface Props {
   checkedKeys?: ReadonlySet<string>;
   nowMs: number;
   isLoading: boolean;
+  loadError?: string | null;
   activeBucket: BucketFilter;
   hasFilters: boolean;
   hasSearchQuery?: boolean;
@@ -343,6 +359,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  loadError: null,
   checkedKeys: () => new Set<string>(),
   hasSearchQuery: false,
   showSnoozed: false,
@@ -379,6 +396,7 @@ defineEmits<{
   unsnooze: [pr: PrView];
   'show-snoozed': [];
   'select-bucket': [bucket: BucketFilter];
+  retry: [];
 }>();
 
 const isInboxZero = computed<boolean>(
@@ -573,6 +591,55 @@ const emptyHint = computed<string>(() => {
   border-style: solid;
   border-color: color-mix(in srgb, var(--accent-emerald) 45%, var(--border-subtle));
   background-color: color-mix(in srgb, var(--accent-emerald-bg) 45%, var(--bg-surface));
+}
+
+.queue-failed {
+  border-color: color-mix(in srgb, var(--accent-red) 45%, var(--border-strong));
+}
+
+.queue-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  animation: queue-skeleton-pulse 1.6s ease-in-out infinite;
+}
+
+.skeleton-line {
+  inline-size: 100%;
+  block-size: 0.65rem;
+  border-radius: 0.3rem;
+  background-color: var(--bg-surface-hover);
+}
+
+.skeleton-line--title {
+  inline-size: 62%;
+  block-size: 0.8rem;
+}
+
+.skeleton-line--short {
+  inline-size: 38%;
+}
+
+@keyframes queue-skeleton-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-card {
+    animation: none;
+  }
 }
 
 .inbox-zero-head {
