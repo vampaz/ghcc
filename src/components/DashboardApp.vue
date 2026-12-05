@@ -182,7 +182,7 @@
             @toggle-check="onToggleCheck"
             @sync="syncPullRequest"
             @rerun-checks="rerunPullChecks"
-            @toggle-draft="togglePullDraft"
+            @toggle-draft="onToggleDraft"
             @request-merge="openMergeConfirm"
             @load-labels="onLoadLabels"
             @retry-load-labels="onRetryLoadLabels"
@@ -234,7 +234,7 @@
                 @load-reviewers="onLoadReviewers"
                 @retry-load-reviewers="onRetryLoadReviewers"
                 @update-reviewers="updatePullReviewers"
-                @toggle-draft="togglePullDraft"
+                @toggle-draft="onToggleDraft"
                 @toggle-auto-merge="togglePullAutoMerge"
                 @request-merge="openMergeConfirm"
                 @load-labels="onLoadLabels"
@@ -302,7 +302,7 @@
                   @load-reviewers="onLoadReviewers"
                   @retry-load-reviewers="onRetryLoadReviewers"
                   @update-reviewers="updatePullReviewers"
-                  @toggle-draft="togglePullDraft"
+                  @toggle-draft="onToggleDraft"
                   @toggle-auto-merge="togglePullAutoMerge"
                   @request-merge="openMergeConfirm"
                   @load-labels="onLoadLabels"
@@ -324,7 +324,7 @@
               :draft-states="draftStates"
               @select="onSelectPr"
               @sync="syncPullRequest"
-              @toggle-draft="togglePullDraft"
+              @toggle-draft="onToggleDraft"
             >
               <template #inline-inspector="{ pr }">
                 <PrInspector
@@ -366,7 +366,7 @@
                   @load-reviewers="onLoadReviewers"
                   @retry-load-reviewers="onRetryLoadReviewers"
                   @update-reviewers="updatePullReviewers"
-                  @toggle-draft="togglePullDraft"
+                  @toggle-draft="onToggleDraft"
                   @toggle-auto-merge="togglePullAutoMerge"
                   @request-merge="openMergeConfirm"
                   @load-labels="onLoadLabels"
@@ -428,7 +428,7 @@
         @load-reviewers="onLoadReviewers"
         @retry-load-reviewers="onRetryLoadReviewers"
         @update-reviewers="updatePullReviewers"
-        @toggle-draft="togglePullDraft"
+        @toggle-draft="onToggleDraft"
         @toggle-auto-merge="togglePullAutoMerge"
         @request-merge="openMergeConfirm"
         @load-labels="onLoadLabels"
@@ -460,14 +460,18 @@
       :selected-pulls="selectedBulkPulls"
       :visible-count="primaryQueuePulls.length"
       :bulk-state="bulkState"
+      :preflight="bulkPreflight"
       :read-only="readOnly"
       @select-all-visible="selectAllVisible"
       @clear-selection="clearBulkSelection"
-      @bulk-sync="runBulkSync(selectedBulkPulls)"
-      @bulk-rerun="runBulkRerun(selectedBulkPulls)"
+      @bulk-sync="requestBulkSync(selectedBulkPulls)"
+      @bulk-rerun="requestBulkRerun(selectedBulkPulls)"
       @bulk-pin="runBulkPin(selectedBulkPulls)"
       @bulk-snooze="runBulkSnooze(selectedBulkPulls)"
-      @bulk-draft="runBulkDraft(selectedBulkPulls, $event)"
+      @bulk-draft="requestBulkDraft(selectedBulkPulls, $event)"
+      @confirm-preflight="confirmBulkPreflight"
+      @cancel-preflight="cancelBulkPreflight"
+      @retry-failed="retryBulkFailures"
       @cancel-bulk="cancelBulkAction"
       @dismiss-bulk="dismissBulkAction"
     />
@@ -599,6 +603,8 @@
       @refresh="loadShipRadar(true)"
     />
 
+    <ToastStack :stack="toastStack" @dismiss="dismissToast" />
+
     <div class="visually-hidden" aria-live="polite" aria-atomic="true">
       {{ announcement }}
     </div>
@@ -621,6 +627,7 @@ import ReadyPanel from '@/components/ReadyPanel.vue';
 import RecentChangesStrip from '@/components/RecentChangesStrip.vue';
 import ReviewerLoadPanel from '@/components/ReviewerLoadPanel.vue';
 import ShipRadarDialog from '@/components/ShipRadarDialog.vue';
+import ToastStack from '@/components/ToastStack.vue';
 import WaitingPanel from '@/components/WaitingPanel.vue';
 import WarningStrip from '@/components/WarningStrip.vue';
 import { useAppBadge } from '@/composables/use-app-badge';
@@ -629,6 +636,7 @@ import { useNotifications } from '@/composables/use-notifications';
 import { usePwaInstall } from '@/composables/use-pwa-install';
 import { useReadOnly } from '@/composables/use-read-only';
 import { useTheme } from '@/composables/use-theme';
+import { useToastStack } from '@/composables/use-toast-stack';
 import {
   type BucketFilter,
   toggleAllReposSelection,
@@ -644,7 +652,13 @@ import type {
   SnapshotMission,
   SnoozeCondition,
 } from '@/types/pr';
-import { IDLE_BULK_ACTION_STATE, runBulkAction, type BulkActionState } from '@/utils/bulk-runner';
+import {
+  IDLE_BULK_ACTION_STATE,
+  runBulkAction,
+  type BulkActionState,
+  type BulkPreflightState,
+  type BulkRunKind,
+} from '@/utils/bulk-runner';
 import type { PaletteCommand } from '@/utils/command-palette';
 import {
   BUILT_IN_PRESETS,
@@ -732,15 +746,71 @@ function onRetryLoadLabels(pr: PrView): void {
 }
 
 function onTogglePin(pr: PrView): void {
-  void updatePullTriage(pr, isPrPinned(pr) ? 'unpin' : 'pin');
+  const pinned = isPrPinned(pr);
+  void updatePullTriage(pr, pinned ? 'unpin' : 'pin').then((ok) => {
+    if (!ok) {
+      return;
+    }
+    pushToast({
+      message: pinned ? `Unpinned ${pr.key}.` : `Pinned ${pr.key}.`,
+      action: {
+        label: 'Undo',
+        run: () => void updatePullTriage(pr, pinned ? 'pin' : 'unpin'),
+      },
+    });
+  });
 }
 
 function onSnoozePr(pr: PrView, condition: SnoozeCondition): void {
-  void updatePullTriage(pr, 'snooze', condition);
+  void updatePullTriage(pr, 'snooze', condition).then((ok) => {
+    if (!ok) {
+      return;
+    }
+    pushToast({
+      message: `Snoozed ${pr.key}.`,
+      action: {
+        label: 'Undo',
+        run: () => void updatePullTriage(pr, 'unsnooze'),
+      },
+    });
+  });
 }
 
 function onUnsnoozePr(pr: PrView): void {
-  void updatePullTriage(pr, 'unsnooze');
+  const previousCondition = pr.triage?.snoozeCondition;
+  void updatePullTriage(pr, 'unsnooze').then((ok) => {
+    if (!ok) {
+      return;
+    }
+    pushToast({
+      message: `Unsnoozed ${pr.key}.`,
+      action: previousCondition
+        ? {
+            label: 'Undo',
+            run: () => void updatePullTriage(pr, 'snooze', previousCondition),
+          }
+        : undefined,
+    });
+  });
+}
+
+async function onToggleDraft(pr: PrView, nextDraft: boolean): Promise<void> {
+  const ok = await togglePullDraft(pr, nextDraft);
+  if (!ok) {
+    return;
+  }
+  pushToast({
+    message: nextDraft ? `Converted ${pr.key} to draft.` : `Marked ${pr.key} ready for review.`,
+    action: {
+      label: 'Undo',
+      run: () => {
+        const current = snapshot.value?.pullRequests.find((item) => item.key === pr.key);
+        if (current) {
+          void togglePullDraft(current, !nextDraft);
+        }
+      },
+    },
+  });
 }
 
 function onLoadReviewers(pr: PrView): void {
@@ -775,10 +845,20 @@ async function onConfirmMerge(pr: PrView, mergeMethod: MergeMethod): Promise<voi
   const merged = await mergePullRequest(pr, mergeMethod);
   if (merged) {
     closeMergeConfirm();
+    pushToast({
+      message: `Merged ${pr.key}.`,
+      tone: 'success',
+      durationMs: 10_000,
+      action: {
+        label: 'View on GitHub',
+        run: () => window.open(pr.url, '_blank', 'noopener,noreferrer'),
+      },
+    });
   }
 }
 
 const { resolvedTheme, toggleTheme } = useTheme();
+const { toastStack, pushToast, dismissToast } = useToastStack();
 const { readOnly, toggleReadOnly } = useReadOnly();
 const { notificationMode, toggleNotifications, notifyEvents } = useNotifications();
 const { canInstall, isInstalling, installStatusMessage, installApp } = usePwaInstall();
@@ -862,7 +942,13 @@ let shortcutsWasOpenOnPointerDown = false;
 const checkedKeys = ref<Set<string>>(new Set());
 const lastCheckedKey = ref<string | null>(null);
 const bulkState = ref<BulkActionState>(IDLE_BULK_ACTION_STATE);
+const bulkPreflight = ref<BulkPreflightState | null>(null);
+const lastBulkRun = ref<{ kind: BulkRunKind; targetDraft: boolean } | null>(null);
 let bulkCancelled = false;
+
+watch(checkedKeys, () => {
+  bulkPreflight.value = null;
+});
 
 function supportsNativePopover(el: HTMLElement | null): el is HTMLElement & {
   showPopover: (options?: { source?: HTMLElement }) => void;
@@ -1307,11 +1393,79 @@ function dismissBulkAction(): void {
   bulkState.value = IDLE_BULK_ACTION_STATE;
 }
 
+function confirmBulkPreflight(): void {
+  const preflight = bulkPreflight.value;
+  if (!preflight) {
+    return;
+  }
+  bulkPreflight.value = null;
+  if (preflight.kind === 'sync') {
+    void runBulkSync(preflight.eligiblePulls);
+  } else if (preflight.kind === 'rerun') {
+    void runBulkRerun(preflight.eligiblePulls);
+  } else {
+    void runBulkDraft(preflight.eligiblePulls, preflight.targetDraft);
+  }
+}
+
+function cancelBulkPreflight(): void {
+  bulkPreflight.value = null;
+}
+
+function retryBulkFailures(): void {
+  const run = lastBulkRun.value;
+  if (!run || bulkState.value.status !== 'done' || bulkState.value.failed.length === 0) {
+    return;
+  }
+  const failedKeys = new Set(bulkState.value.failed.map((failure) => failure.key));
+  const failedPulls = (snapshot.value?.pullRequests ?? []).filter((pr) => failedKeys.has(pr.key));
+  if (failedPulls.length === 0) {
+    return;
+  }
+  switch (run.kind) {
+    case 'sync':
+      void runBulkSync(failedPulls);
+      break;
+    case 'rerun':
+      void runBulkRerun(failedPulls);
+      break;
+    case 'pin':
+      void runBulkPin(failedPulls);
+      break;
+    case 'snooze':
+      void runBulkSnooze(failedPulls);
+      break;
+    case 'draft':
+      void runBulkDraft(failedPulls, run.targetDraft);
+      break;
+  }
+}
+
+function requestBulkSync(targets: PrView[]): void {
+  const eligible = targets.filter((pr) => pr.merge.state === 'behind');
+  if (eligible.length === 0 || bulkState.value.status === 'running') {
+    return;
+  }
+  if (eligible.length < targets.length) {
+    bulkPreflight.value = {
+      kind: 'sync',
+      targetDraft: false,
+      actionLabel: 'Sync behind',
+      eligiblePulls: eligible,
+      totalCount: targets.length,
+      skippedNote: `${targets.length - eligible.length} already up to date`,
+    };
+    return;
+  }
+  void runBulkSync(targets);
+}
+
 async function runBulkSync(targets: PrView[]): Promise<void> {
   const eligible = targets.filter((pr) => pr.merge.state === 'behind');
   if (eligible.length === 0 || bulkState.value.status === 'running') {
     return;
   }
+  lastBulkRun.value = { kind: 'sync', targetDraft: false };
   bulkCancelled = false;
   await runBulkAction({
     actionLabel: 'Syncing branches',
@@ -1333,11 +1487,31 @@ async function runBulkSync(targets: PrView[]): Promise<void> {
   clearBulkSelection();
 }
 
+function requestBulkRerun(targets: PrView[]): void {
+  const eligible = targets.filter((pr) => pr.ci.state === 'failing');
+  if (eligible.length === 0 || bulkState.value.status === 'running') {
+    return;
+  }
+  if (eligible.length < targets.length) {
+    bulkPreflight.value = {
+      kind: 'rerun',
+      targetDraft: false,
+      actionLabel: 'Re-run CI',
+      eligiblePulls: eligible,
+      totalCount: targets.length,
+      skippedNote: `${targets.length - eligible.length} already passing`,
+    };
+    return;
+  }
+  void runBulkRerun(targets);
+}
+
 async function runBulkRerun(targets: PrView[]): Promise<void> {
   const eligible = targets.filter((pr) => pr.ci.state === 'failing');
   if (eligible.length === 0 || bulkState.value.status === 'running') {
     return;
   }
+  lastBulkRun.value = { kind: 'rerun', targetDraft: false };
   bulkCancelled = false;
   await runBulkAction({
     actionLabel: 'Re-running failed CI',
@@ -1364,6 +1538,7 @@ async function runBulkPin(targets: PrView[]): Promise<void> {
   if (targets.length === 0 || bulkState.value.status === 'running') {
     return;
   }
+  lastBulkRun.value = { kind: 'pin', targetDraft: false };
   bulkCancelled = false;
   await runBulkAction({
     actionLabel: 'Pinning PRs',
@@ -1386,8 +1561,9 @@ async function runBulkSnooze(targets: PrView[]): Promise<void> {
   if (targets.length === 0 || bulkState.value.status === 'running') {
     return;
   }
+  lastBulkRun.value = { kind: 'snooze', targetDraft: false };
   bulkCancelled = false;
-  await runBulkAction({
+  const finalState = await runBulkAction({
     actionLabel: 'Snoozing PRs',
     items: targets,
     concurrency: 2,
@@ -1405,6 +1581,42 @@ async function runBulkSnooze(targets: PrView[]): Promise<void> {
     },
   });
   clearBulkSelection();
+
+  const succeededKeys = new Set(finalState.status === 'idle' ? [] : finalState.succeeded);
+  const snoozedPulls = targets.filter((pr) => succeededKeys.has(pr.key));
+  if (snoozedPulls.length > 0) {
+    pushToast({
+      message: `Snoozed ${snoozedPulls.length} PR${snoozedPulls.length === 1 ? '' : 's'}.`,
+      durationMs: 8_000,
+      action: {
+        label: 'Undo',
+        run: () => {
+          for (const pr of snoozedPulls) {
+            void updatePullTriage(pr, 'unsnooze');
+          }
+        },
+      },
+    });
+  }
+}
+
+function requestBulkDraft(targets: PrView[], targetDraft: boolean): void {
+  const eligible = targets.filter((pr) => pr.isDraft !== targetDraft);
+  if (eligible.length === 0 || bulkState.value.status === 'running') {
+    return;
+  }
+  if (eligible.length < targets.length) {
+    bulkPreflight.value = {
+      kind: 'draft',
+      targetDraft,
+      actionLabel: targetDraft ? 'Mark draft' : 'Mark ready',
+      eligiblePulls: eligible,
+      totalCount: targets.length,
+      skippedNote: `${targets.length - eligible.length} ${targetDraft ? 'already draft' : 'already ready'}`,
+    };
+    return;
+  }
+  void runBulkDraft(targets, targetDraft);
 }
 
 async function runBulkDraft(targets: PrView[], targetDraft: boolean): Promise<void> {
@@ -1412,6 +1624,7 @@ async function runBulkDraft(targets: PrView[], targetDraft: boolean): Promise<vo
   if (eligible.length === 0 || bulkState.value.status === 'running') {
     return;
   }
+  lastBulkRun.value = { kind: 'draft', targetDraft };
   bulkCancelled = false;
   await runBulkAction({
     actionLabel: targetDraft ? 'Marking as draft' : 'Marking ready for review',
@@ -1541,7 +1754,7 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
       keywords: activePr.key,
       disabled: readOnly.value,
       run: () => {
-        void togglePullDraft(activePr, !activePr.isDraft);
+        void onToggleDraft(activePr, !activePr.isDraft);
       },
     });
     commands.push({

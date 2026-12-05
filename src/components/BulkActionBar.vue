@@ -16,19 +16,59 @@
       </div>
 
       <div v-else-if="bulkState.status === 'done'" class="bulk-done-row" role="status">
-        <span class="bulk-status-text">
-          {{ bulkState.actionLabel }}:
-          <strong class="mono-num">{{ bulkState.succeeded.length }}</strong> succeeded<template
+        <div class="bulk-done-summary">
+          <span class="bulk-status-text">
+            {{ bulkState.actionLabel }}:
+            <strong class="mono-num">{{ bulkState.succeeded.length }}</strong> succeeded<template
+              v-if="bulkState.failed.length > 0"
+            >
+              , <strong class="bulk-fail-count mono-num">{{ bulkState.failed.length }}</strong>
+              failed
+            </template>
+            <template v-if="bulkState.cancelled"> (cancelled)</template>
+          </span>
+          <button
             v-if="bulkState.failed.length > 0"
+            type="button"
+            class="bulk-btn"
+            @click="$emit('retry-failed')"
           >
-            , <strong class="bulk-fail-count mono-num">{{ bulkState.failed.length }}</strong> failed
-          </template>
-          <template v-if="bulkState.cancelled"> (cancelled)</template>
+            Retry failed
+          </button>
+          <button
+            v-if="bulkState.failed.length > 0"
+            type="button"
+            class="bulk-link-btn"
+            :aria-expanded="failuresOpen ? 'true' : 'false'"
+            @click="failuresOpen = !failuresOpen"
+          >
+            {{
+              failuresOpen
+                ? 'Hide failures'
+                : `Show ${bulkState.failed.length} failure${bulkState.failed.length === 1 ? '' : 's'}`
+            }}
+          </button>
+          <button type="button" class="bulk-btn" @click="$emit('dismiss-bulk')">Dismiss</button>
+        </div>
+        <ul v-if="failuresOpen && bulkState.failed.length > 0" class="bulk-failure-list">
+          <li v-for="failure in bulkState.failed" :key="failure.key" class="bulk-failure-item">
+            <span class="bulk-failure-key mono-num">{{ failure.key }}</span>
+            <span class="bulk-failure-error">{{ failure.error }}</span>
+          </li>
+        </ul>
+      </div>
+
+      <div v-else-if="preflight" class="bulk-preflight-row" role="status">
+        <span class="bulk-status-text">
+          {{ preflight.actionLabel }}
+          <strong class="mono-num">{{ preflight.eligiblePulls.length }}</strong>
+          of <strong class="mono-num">{{ preflight.totalCount }}</strong> selected —
+          {{ preflight.skippedNote }}
         </span>
-        <span v-if="bulkState.failed.length > 0" class="bulk-fail-preview">
-          {{ bulkState.failed[0]!.key }}: {{ bulkState.failed[0]!.error }}
-        </span>
-        <button type="button" class="bulk-btn" @click="$emit('dismiss-bulk')">Dismiss</button>
+        <button type="button" class="bulk-btn bulk-btn-blue" @click="$emit('confirm-preflight')">
+          Start
+        </button>
+        <button type="button" class="bulk-btn" @click="$emit('cancel-preflight')">Cancel</button>
       </div>
 
       <template v-else>
@@ -106,20 +146,26 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import CarbonIcon from '@/components/CarbonIcon.vue';
 import type { PrView } from '@/types/pr';
-import { IDLE_BULK_ACTION_STATE, type BulkActionState } from '@/utils/bulk-runner';
+import {
+  IDLE_BULK_ACTION_STATE,
+  type BulkActionState,
+  type BulkPreflightState,
+} from '@/utils/bulk-runner';
 
 interface Props {
   selectedPulls: PrView[];
   visibleCount: number;
   bulkState?: BulkActionState;
+  preflight?: BulkPreflightState | null;
   readOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   bulkState: () => IDLE_BULK_ACTION_STATE,
+  preflight: null,
   readOnly: false,
 });
 
@@ -133,7 +179,19 @@ defineEmits<{
   'bulk-draft': [targetDraft: boolean];
   'cancel-bulk': [];
   'dismiss-bulk': [];
+  'confirm-preflight': [];
+  'cancel-preflight': [];
+  'retry-failed': [];
 }>();
+
+const failuresOpen = ref(false);
+
+watch(
+  () => props.bulkState.status,
+  () => {
+    failuresOpen.value = false;
+  },
+);
 
 const behindCount = computed<number>(
   () => props.selectedPulls.filter((pr) => pr.merge.state === 'behind').length,
@@ -166,11 +224,40 @@ const readyForDraftCount = computed<number>(() => props.selectedPulls.length - d
 .bulk-selection-meta,
 .bulk-actions-group,
 .bulk-progress-row,
-.bulk-done-row {
+.bulk-preflight-row,
+.bulk-done-summary {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
+}
+
+.bulk-done-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
+}
+
+.bulk-failure-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.bulk-failure-item {
+  display: flex;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  color: var(--accent-red);
+  overflow-wrap: anywhere;
+}
+
+.bulk-failure-key {
+  font-weight: 700;
 }
 
 .bulk-count {
@@ -242,11 +329,5 @@ const readyForDraftCount = computed<number>(() => props.selectedPulls.length - d
 
 .bulk-fail-count {
   color: var(--accent-red);
-}
-
-.bulk-fail-preview {
-  font-size: 0.75rem;
-  color: var(--accent-red);
-  overflow-wrap: anywhere;
 }
 </style>

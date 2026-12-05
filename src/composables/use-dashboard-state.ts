@@ -1652,11 +1652,11 @@ export function useDashboardState(
     }
   }
 
-  async function togglePullDraft(pr: PrView, nextDraft?: boolean): Promise<void> {
+  async function togglePullDraft(pr: PrView, nextDraft?: boolean): Promise<boolean> {
     const targetDraft = nextDraft ?? !pr.isDraft;
     const current = getDraftState(pr.key);
     if (current.status === 'updating' || targetDraft === pr.isDraft) {
-      return;
+      return false;
     }
 
     setDraftState(pr.key, transitionPrDraftState(current, { type: 'TOGGLE_REQUEST', targetDraft }));
@@ -1711,6 +1711,8 @@ export function useDashboardState(
       } else {
         void fetchSnapshot(false);
       }
+
+      return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to update draft state';
       setDraftState(
@@ -1722,6 +1724,7 @@ export function useDashboardState(
         }),
       );
       announcement.value = `Failed to update draft state for ${pr.key}: ${message}`;
+      return false;
     }
   }
 

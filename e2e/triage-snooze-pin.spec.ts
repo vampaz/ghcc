@@ -99,6 +99,9 @@ test('pins PRs to the top, snoozes Needs You PRs into Inbox Zero, and unsnoozes 
   await page.getByRole('menuitem', { name: 'Snooze — acme/core-api#101' }).click();
   await page.getByRole('menuitem', { name: /Until next push/i }).click();
 
+  // The undo toast confirms the snooze and offers a way back
+  await expect(page.locator('.toast-stack')).toContainText('Snoozed acme/core-api#101.');
+
   const needsYouTile = page.getByRole('button', { name: /Needs You/i });
   await expect(needsYouTile.locator('.kpi-value')).toHaveText('0');
   await expect(needsYouTile).toContainText('+1 snoozed');
@@ -117,4 +120,7 @@ test('pins PRs to the top, snoozes Needs You PRs into Inbox Zero, and unsnoozes 
   await page.getByRole('menuitem', { name: 'Manage snooze — acme/core-api#101' }).click();
   await page.getByRole('menuitem', { name: /Unsnooze now/i }).click();
   await expect(needsYouTile.locator('.kpi-value')).toHaveText('1');
+
+  // Unsnoozing also confirms through the toast stack
+  await expect(page.locator('.toast-stack')).toContainText('Unsnoozed acme/core-api#101.');
 });

@@ -1,6 +1,21 @@
+import type { PrView } from '@/types/pr';
+
 export interface BulkActionFailure {
   key: string;
   error: string;
+}
+
+export type BulkRunKind = 'sync' | 'rerun' | 'pin' | 'snooze' | 'draft';
+
+export type BulkPreflightKind = 'sync' | 'rerun' | 'draft';
+
+export interface BulkPreflightState {
+  kind: BulkPreflightKind;
+  targetDraft: boolean;
+  actionLabel: string;
+  eligiblePulls: PrView[];
+  totalCount: number;
+  skippedNote: string;
 }
 
 export type BulkActionState =

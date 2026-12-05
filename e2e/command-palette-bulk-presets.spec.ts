@@ -145,6 +145,20 @@ test('supports Cmd+K command palette, bulk actions (no merge), and saved filter 
   await expect.poll(() => syncedKeys.length).toBe(2);
   await expect(bulkBar).toContainText('2 succeeded');
 
+  // Re-selecting the two behind PRs plus one up-to-date PR shows the pre-flight
+  // summary before running; Cancel returns to the selection row
+  await page.getByRole('checkbox', { name: 'Select acme/core-api#101 for bulk action' }).click();
+  await page.getByRole('checkbox', { name: 'Select acme/web-app#202 for bulk action' }).click();
+  await page.getByRole('checkbox', { name: 'Select acme/worker#303 for bulk action' }).click();
+  await expect(bulkBar).toContainText('3 selected');
+  await bulkBar.getByRole('button', { name: /Sync behind \(2\)/i }).click();
+  const preflightRow = bulkBar.locator('.bulk-preflight-row');
+  await expect(preflightRow).toContainText('2 of 3 selected');
+  await expect(preflightRow).toContainText('1 already up to date');
+  await preflightRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(bulkBar).toContainText('3 selected');
+  await bulkBar.getByRole('button', { name: 'Clear', exact: true }).click();
+
   // PR card trigger spans full card width and clicking the right side of the card opens the inspector sidebar
   const firstCard = page.locator('.action-queue .pr-card').first();
   const cardBox = await firstCard.boundingBox();

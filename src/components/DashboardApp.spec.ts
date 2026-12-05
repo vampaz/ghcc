@@ -1227,6 +1227,8 @@ describe('DashboardApp', () => {
     const headSha101 = 'a'.repeat(40);
     const headSha202 = 'b'.repeat(40);
     let merged101 = false;
+    const openSpy = vi.fn<typeof window.open>();
+    vi.stubGlobal('open', openSpy);
     const mergeCalls: Array<{ url: string; body: Record<string, unknown> }> = [];
 
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
@@ -1306,6 +1308,17 @@ describe('DashboardApp', () => {
       body: { mergeMethod: 'squash', expectedHeadSha: headSha101 },
     });
     expect(wrapper.find('[data-pr-key="acme/core-api#101"]').exists()).toBe(false);
+
+    // Merge success keeps a follow-up affordance: open the merged PR on GitHub
+    const mergeToast = wrapper.find('.toast-stack');
+    expect(mergeToast.text()).toContain('Merged acme/core-api#101.');
+    expect(mergeToast.find('.toast-action-btn').text()).toBe('View on GitHub');
+    await mergeToast.find('.toast-action-btn').trigger('click');
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://github.com/acme/core-api/pull/101',
+      '_blank',
+      'noopener,noreferrer',
+    );
 
     // Switch #202 split button dropdown to "Create a merge commit" -> label updates to Merge
     await wrapper
@@ -2399,6 +2412,83 @@ describe('DashboardApp', () => {
     wrapper.unmount();
   });
 
+  it('shows an undo toast after snoozing a PR and restores it on undo', async () => {
+    const triageCalls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/triage')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        triageCalls.push({ url, body });
+        if (body.action === 'snooze') {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              key: 'acme/core-api#101',
+              triage: {
+                pinned: false,
+                isSnoozed: true,
+                snoozedAt: '2026-11-24T12:00:00.000Z',
+                snoozeCondition: body.condition,
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            key: 'acme/core-api#101',
+            triage: { pinned: false, isSnoozed: false },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+
+      return new Response(JSON.stringify(makeSnapshot()), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: '"undo-1"' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    // Snooze #101 via the card menu -> Until next push
+    const card101 = wrapper
+      .findAll('.action-queue .pr-card')
+      .find((card) => card.find('[data-pr-key="acme/core-api#101"]').exists())!;
+    await card101.find('.card-more-btn').trigger('click');
+    await card101.find('button[aria-label="Snooze — acme/core-api#101"]').trigger('click');
+    await flushPromises();
+    const nextPushOption = card101
+      .findAll('.snooze-picker-popover .picker-item')
+      .find((item) => item.text().includes('Until next push'));
+    expect(nextPushOption).toBeTruthy();
+    await nextPushOption!.trigger('click');
+    await flushPromises();
+
+    // The toast offers Undo and the PR leaves the queue
+    const toast = wrapper.find('.toast-stack');
+    expect(toast.text()).toContain('Snoozed acme/core-api#101.');
+    expect(toast.find('.toast-action-btn').text()).toBe('Undo');
+    expect(wrapper.find('[data-pr-key="acme/core-api#101"]').exists()).toBe(false);
+
+    // Undo unsnoozes with the same triage round trip and re-lists the PR
+    await toast.find('.toast-action-btn').trigger('click');
+    await flushPromises();
+    expect(triageCalls[0]!.body.action).toBe('snooze');
+    expect(triageCalls[0]!.body.condition).toMatchObject({
+      kind: 'until-push',
+      headRefOid: 'oid-101',
+    });
+    expect(triageCalls[1]!.body.action).toBe('unsnooze');
+    expect(wrapper.find('[data-pr-key="acme/core-api#101"]').exists()).toBe(true);
+    expect(wrapper.find('.toast-stack .toast').exists()).toBe(false);
+
+    wrapper.unmount();
+  });
+
   it('supports unresolved thread badges, inline reply/resolve, and two-step quick review in inspector', async () => {
     const submitting = transitionPrReviewSubmitState(IDLE_PR_REVIEW_SUBMIT_STATE, {
       type: 'SUBMIT_REQUEST',
@@ -2670,6 +2760,171 @@ describe('DashboardApp', () => {
     await flushPromises();
     expect(pinKeys).toHaveLength(2);
     expect(wrapper.find('.bulk-done-row').text()).toContain('2 succeeded');
+
+    wrapper.unmount();
+  });
+
+  it('shows a pre-flight eligibility summary for mixed bulk selections', async () => {
+    const snap = makeSnapshot();
+    snap.pullRequests[0] = {
+      ...snap.pullRequests[0]!,
+      merge: { state: 'behind', source: 'fresh', checkedAt: '2026-11-24T12:00:00.000Z' },
+    };
+    const syncCalls: string[] = [];
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/update-branch') && method === 'POST') {
+        const match = /^\/api\/pull\/([^/]+)\/([^/]+)\/(\d+)\/update-branch$/.exec(url);
+        syncCalls.push(`${match![1]}/${match![2]}#${match![3]}`);
+        return new Response(
+          JSON.stringify({ ok: true, message: 'Updating pull request branch.' }),
+          {
+            status: 202,
+            headers: { 'content-type': 'application/json' },
+          },
+        );
+      }
+
+      return new Response(JSON.stringify(snap), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: '"preflight-1"' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    // Select #101 (behind) and #202 (clean): only one PR is eligible for sync
+    await wrapper
+      .find('.pr-select-checkbox[aria-label="Select acme/core-api#101 for bulk action"]')
+      .trigger('click');
+    await wrapper
+      .find('.pr-select-checkbox[aria-label="Select acme/web-app#202 for bulk action"]')
+      .trigger('click');
+    await flushPromises();
+
+    const bulkBar = wrapper.find('.bulk-action-bar');
+    const syncBtn = bulkBar.findAll('.bulk-btn').find((b) => b.text().includes('Sync behind'))!;
+    expect(syncBtn.text()).toContain('Sync behind (1)');
+    await syncBtn.trigger('click');
+    await flushPromises();
+
+    // The pre-flight summary replaces the selection row before anything runs
+    const preflightRow = bulkBar.find('.bulk-preflight-row');
+    expect(preflightRow.exists()).toBe(true);
+    expect(preflightRow.text()).toMatch(/Sync behind/);
+    expect(preflightRow.text()).toMatch(/1\s+of\s+2\s+selected/);
+    expect(preflightRow.text()).toMatch(/1 already up to date/);
+    expect(syncCalls).toHaveLength(0);
+
+    // Cancel returns to the selection row without running
+    const cancelBtn = preflightRow.findAll('.bulk-btn').find((b) => b.text().includes('Cancel'))!;
+    await cancelBtn.trigger('click');
+    await flushPromises();
+    expect(bulkBar.find('.bulk-preflight-row').exists()).toBe(false);
+    expect(bulkBar.text()).toContain('2 selected');
+
+    // Starting it syncs only the eligible PR
+    await bulkBar
+      .findAll('.bulk-btn')
+      .find((b) => b.text().includes('Sync behind'))!
+      .trigger('click');
+    await flushPromises();
+    const startBtn = bulkBar
+      .find('.bulk-preflight-row')
+      .findAll('.bulk-btn')
+      .find((b) => b.text().includes('Start'))!;
+    await startBtn.trigger('click');
+    await flushPromises();
+    expect(syncCalls).toEqual(['acme/core-api#101']);
+    expect(bulkBar.find('.bulk-done-row').text()).toContain('1 succeeded');
+
+    wrapper.unmount();
+  });
+
+  it('lists every failed bulk item and retries them', async () => {
+    let fail202 = true;
+    const triageCalls: string[] = [];
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/triage') && method === 'POST') {
+        const match = /^\/api\/pull\/([^/]+)\/([^/]+)\/(\d+)\/triage$/.exec(url);
+        const key = `${match![1]}/${match![2]}#${match![3]}`;
+        triageCalls.push(key);
+        if (key === 'acme/web-app#202' && fail202) {
+          return new Response(JSON.stringify({ error: 'GitHub rate limit exceeded' }), {
+            status: 429,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            key,
+            triage: { pinned: true, pinnedAt: '2026-11-24T12:00:00.000Z', isSnoozed: false },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+
+      return new Response(JSON.stringify(makeSnapshot()), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: '"bulk-fail-1"' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    // Pin both selected PRs; #202 fails with a rate limit while #101 succeeds
+    await wrapper
+      .find('.pr-select-checkbox[aria-label="Select acme/core-api#101 for bulk action"]')
+      .trigger('click');
+    await wrapper
+      .find('.pr-select-checkbox[aria-label="Select acme/web-app#202 for bulk action"]')
+      .trigger('click');
+    await flushPromises();
+
+    const bulkBar = wrapper.find('.bulk-action-bar');
+    await bulkBar
+      .findAll('.bulk-btn')
+      .find((b) => b.text().includes('Pin'))!
+      .trigger('click');
+    await flushPromises();
+
+    const doneRow = bulkBar.find('.bulk-done-row');
+    expect(doneRow.text()).toContain('1 succeeded');
+    expect(doneRow.text()).toContain('1 failed');
+
+    // The full failure list is expandable instead of first-error-only
+    expect(doneRow.find('.bulk-failure-list').exists()).toBe(false);
+    await doneRow
+      .findAll('button')
+      .find((b) => b.text().includes('Show 1 failure'))!
+      .trigger('click');
+    await flushPromises();
+    const failureList = doneRow.find('.bulk-failure-list');
+    expect(failureList.text()).toContain('acme/web-app#202');
+    expect(failureList.text()).toContain('GitHub rate limit exceeded');
+
+    // Retry re-runs only the failed PR, which now succeeds
+    fail202 = false;
+    await doneRow
+      .findAll('button')
+      .find((b) => b.text().includes('Retry failed'))!
+      .trigger('click');
+    await flushPromises();
+    expect(triageCalls).toHaveLength(3);
+    expect(triageCalls.filter((key) => key === 'acme/web-app#202')).toHaveLength(2);
+    expect(triageCalls.filter((key) => key === 'acme/core-api#101')).toHaveLength(1);
+    expect(bulkBar.find('.bulk-done-row').text()).toContain('1 succeeded');
+    expect(bulkBar.find('.bulk-done-row').text()).not.toContain('failed');
 
     wrapper.unmount();
   });
