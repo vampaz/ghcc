@@ -156,6 +156,15 @@ Cost and error notes:
   already fetches `Team { slug }` so the derive layer tags them separately.
 - REST mergeability probes draw from the **core** bucket (5,000/hour), which is a
   separate budget from GraphQL. Both are surfaced by the header gauge.
+- Cap `contexts` at 100 and surface `totalCount` as "showing 100 of N checks" so
+  failing checks past the cap are never misreported as passing.
+- **Current workflow run only.** `src/server/derive/checks.ts` groups CheckRuns by
+  workflow and keeps one winning run per workflow per commit. `compareWorkflowRunRank` /
+  `workflowRunTier` rank active (in-progress or queued) runs above completed runs, and
+  completed above cancelled, then break ties by `updatedAt`, `createdAt`, `runNumber`,
+  and `runId`. `deriveCiInfo` counts only those current-run checks within
+  `CONTEXT_CAP = 100`, reports `hiddenCount` from `totalCount`, and consults
+  `statusCheckRollup.state` only when `hiddenCount > 0`.
 - GraphQL can return HTTP `200` with both `data` and an `errors` array (for example,
   `FORBIDDEN` on one SAML/SSO-protected org while other orgs succeed) plus an
   `X-GitHub-SSO` header. Always parse `errors` alongside `data`, surface actionable
