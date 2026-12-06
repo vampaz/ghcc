@@ -75,7 +75,8 @@ export function useNotifications() {
     if (mode.value !== 'on' || !isNotificationSupported()) {
       return;
     }
-    const notifiable = events.filter((e) => e.notifiable).slice(0, 3);
+    const candidates = events.filter((e) => e.notifiable);
+    const notifiable = candidates.slice(0, 3);
     for (const evt of notifiable) {
       try {
         const note = new window.Notification(evt.summary, {
@@ -90,6 +91,25 @@ export function useNotifications() {
             note.close();
           };
         }
+      } catch {
+        // Ignore notification constructor errors in restricted environments
+      }
+    }
+    const remaining = candidates.length - notifiable.length;
+    if (remaining > 0) {
+      try {
+        const note = new window.Notification(
+          `${remaining} more pull request change${remaining === 1 ? '' : 's'}`,
+          {
+            body: 'Open ghcc to review the full recent-changes list.',
+            icon: '/icons/icon-192.png',
+            tag: 'ghcc-more-changes',
+          },
+        );
+        note.onclick = () => {
+          window.focus();
+          note.close();
+        };
       } catch {
         // Ignore notification constructor errors in restricted environments
       }

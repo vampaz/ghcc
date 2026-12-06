@@ -786,7 +786,22 @@ watch(snapshot, (next) => {
 });
 
 function clearRecentChanges(): void {
+  const cleared = recentChanges.value;
   recentChanges.value = [];
+  if (cleared.length === 0) {
+    return;
+  }
+  pushToast({
+    message: `Cleared ${cleared.length} recent change${cleared.length === 1 ? '' : 's'}.`,
+    tone: 'info',
+    durationMs: 8_000,
+    action: {
+      label: 'Undo',
+      run: () => {
+        recentChanges.value = mergeRecentChanges(recentChanges.value, cleared);
+      },
+    },
+  });
 }
 
 function compactChangeLabel(kind: SnapshotChangeKind): string {
@@ -831,6 +846,8 @@ const {
   snoozed,
   staleOnly,
   groupByMission,
+  selectedPrKey,
+  bulkKeys,
   applyFilters,
   resetFilters,
 } = useUrlState();
@@ -845,6 +862,29 @@ const shortcutsFallbackOpen = ref<boolean>(false);
 let shortcutsWasOpenOnPointerDown = false;
 const checkedKeys = ref<Set<string>>(new Set());
 const lastCheckedKey = ref<string | null>(null);
+
+watch(
+  () => inspector.value.key ?? null,
+  (key) => {
+    if ((selectedPrKey.value ?? null) !== key) {
+      selectedPrKey.value = key;
+    }
+  },
+);
+
+watch(
+  checkedKeys,
+  (keys) => {
+    const next = [...keys];
+    if (
+      next.length !== bulkKeys.value.length ||
+      next.some((key, index) => key !== bulkKeys.value[index])
+    ) {
+      bulkKeys.value = next;
+    }
+  },
+  { deep: true },
+);
 const bulkState = ref<BulkActionState>(IDLE_BULK_ACTION_STATE);
 const bulkPreflight = ref<BulkPreflightState | null>(null);
 const lastBulkRun = ref<{ kind: BulkRunKind; targetDraft: boolean } | null>(null);
@@ -1067,6 +1107,34 @@ useAppBadge(needsAttentionBadgeCount);
 const ciOutages = computed<CiOutageAlert[]>(() => snapshot.value?.ciOutages ?? []);
 const flakyChecks = computed<FlakyCheckSummary[]>(() => snapshot.value?.flakyChecks ?? []);
 const missions = computed<SnapshotMission[]>(() => snapshot.value?.missions ?? []);
+
+watch([selectedPrKey, allPullRequests], ([key]) => {
+  if (!key) {
+    if (inspector.value.status !== 'closed') {
+      closeInspector();
+    }
+    return;
+  }
+  if (inspector.value.key === key) {
+    return;
+  }
+  const pr = allPullRequests.value.find((candidate) => candidate.key === key);
+  if (pr) {
+    void openInspector(pr);
+  }
+});
+
+watch([bulkKeys, allPullRequests], ([keys]) => {
+  const available = new Set(allPullRequests.value.map((pr) => pr.key));
+  const wanted = keys.filter((key) => available.has(key));
+  if (
+    wanted.length === checkedKeys.value.size &&
+    wanted.every((key) => checkedKeys.value.has(key))
+  ) {
+    return;
+  }
+  checkedKeys.value = new Set(wanted);
+});
 
 function missionSiblingsFor(pr: PrView | null): PrView[] {
   if (!pr?.mission) {

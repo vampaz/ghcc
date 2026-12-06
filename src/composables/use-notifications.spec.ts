@@ -68,4 +68,49 @@ describe('useNotifications', () => {
     expect(api.notificationMode.value).toBe('off');
     wrapper.unmount();
   });
+
+  it('summarises changes beyond the three-notification cap instead of dropping them', async () => {
+    const created: Array<{ title: string; body?: string }> = [];
+    class MockNotification {
+      static permission: NotificationPermission = 'granted';
+      static requestPermission = vi.fn<() => Promise<NotificationPermission>>(
+        async () => 'granted',
+      );
+      onclick: (() => void) | null = null;
+      close = vi.fn<() => void>();
+      constructor(title: string, opts?: NotificationOptions) {
+        created.push({ title, body: opts?.body });
+      }
+    }
+    vi.stubGlobal('Notification', MockNotification);
+    window.localStorage.setItem('ghcc:notifications-enabled', '1');
+
+    let api!: ReturnType<typeof useNotifications>;
+    const Harness = defineComponent({
+      setup() {
+        api = useNotifications();
+        return () => null;
+      },
+    });
+    const wrapper = mount(Harness);
+
+    api.notifyEvents(
+      Array.from({ length: 5 }, (_, index) => ({
+        id: String(index),
+        kind: 'ready' as const,
+        prKey: `acme/app#${index}`,
+        title: `feat: ${index}`,
+        summary: `acme/app#${index} changed`,
+        tone: 'ok' as const,
+        detectedAt: '2026-11-29T10:00:00Z',
+        notifiable: true,
+      })),
+    );
+
+    expect(created).toHaveLength(4);
+    expect(created[3]!.title).toBe('2 more pull request changes');
+    expect(created[3]!.body).toContain('full recent-changes list');
+
+    wrapper.unmount();
+  });
 });

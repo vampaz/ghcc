@@ -121,7 +121,29 @@ export function parseFiltersFromSearch(search: string): DashboardFilters {
   };
 }
 
-export function serializeFiltersToSearch(filters: DashboardFilters): string {
+export interface DeepLinkState {
+  prKey: string | null;
+  bulkKeys: string[];
+}
+
+export function parseDeepLinkFromSearch(search: string): DeepLinkState {
+  const params = new URLSearchParams(search);
+  const prKey = params.get('pr')?.trim() || null;
+  const bulkKeys = Array.from(
+    new Set(
+      (params.get('sel') ?? '')
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  );
+  return { prKey, bulkKeys };
+}
+
+export function serializeFiltersToSearch(
+  filters: DashboardFilters,
+  deepLink?: DeepLinkState,
+): string {
   const params = new URLSearchParams();
   if (filters.view !== 'all') {
     params.set('view', filters.view);
@@ -149,6 +171,12 @@ export function serializeFiltersToSearch(filters: DashboardFilters): string {
   if (filters.groupByMission) {
     params.set('group', 'missions');
   }
+  if (deepLink?.prKey) {
+    params.set('pr', deepLink.prKey);
+  }
+  if (deepLink && deepLink.bulkKeys.length > 0) {
+    params.set('sel', deepLink.bulkKeys.join(','));
+  }
   const str = params.toString();
   return str ? `?${str}` : '';
 }
@@ -162,6 +190,8 @@ export function useUrlState() {
   const snoozed = ref<boolean>(false);
   const staleOnly = ref<boolean>(false);
   const groupByMission = ref<boolean>(false);
+  const selectedPrKey = ref<string | null>(null);
+  const bulkKeys = ref<string[]>([]);
   const hydrated = ref<boolean>(false);
 
   function applyFilters(next: DashboardFilters): void {
@@ -180,6 +210,9 @@ export function useUrlState() {
       return;
     }
     applyFilters(parseFiltersFromSearch(window.location.search));
+    const deepLink = parseDeepLinkFromSearch(window.location.search);
+    selectedPrKey.value = deepLink.prKey;
+    bulkKeys.value = deepLink.bulkKeys;
   }
 
   function resetFilters(): void {
@@ -193,25 +226,44 @@ export function useUrlState() {
     groupByMission.value = false;
   }
 
-  watch([view, bucket, q, repoSelection, drafts, snoozed, staleOnly, groupByMission], () => {
-    if (typeof window === 'undefined' || !hydrated.value) {
-      return;
-    }
-    const nextSearch = serializeFiltersToSearch({
-      view: view.value,
-      bucket: bucket.value,
-      q: q.value,
-      repoSelection: repoSelection.value,
-      drafts: drafts.value,
-      snoozed: snoozed.value,
-      staleOnly: staleOnly.value,
-      groupByMission: groupByMission.value,
-    });
-    const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
-    if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== nextUrl) {
-      window.history.replaceState(null, '', nextUrl);
-    }
-  });
+  watch(
+    [
+      view,
+      bucket,
+      q,
+      repoSelection,
+      drafts,
+      snoozed,
+      staleOnly,
+      groupByMission,
+      selectedPrKey,
+      bulkKeys,
+    ],
+    () => {
+      if (typeof window === 'undefined' || !hydrated.value) {
+        return;
+      }
+      const nextSearch = serializeFiltersToSearch(
+        {
+          view: view.value,
+          bucket: bucket.value,
+          q: q.value,
+          repoSelection: repoSelection.value,
+          drafts: drafts.value,
+          snoozed: snoozed.value,
+          staleOnly: staleOnly.value,
+          groupByMission: groupByMission.value,
+        },
+        { prKey: selectedPrKey.value, bulkKeys: bulkKeys.value },
+      );
+      const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+      if (
+        `${window.location.pathname}${window.location.search}${window.location.hash}` !== nextUrl
+      ) {
+        window.history.replaceState(null, '', nextUrl);
+      }
+    },
+  );
 
   onMounted(() => {
     applyFromLocation();
@@ -234,6 +286,8 @@ export function useUrlState() {
     snoozed,
     staleOnly,
     groupByMission,
+    selectedPrKey,
+    bulkKeys,
     applyFilters,
     resetFilters,
   };

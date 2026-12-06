@@ -99,13 +99,16 @@
             :class="{ selected: isPendingRequested(option.login) }"
             :aria-checked="isPendingRequested(option.login) ? 'true' : 'false'"
             :aria-disabled="isSaving ? 'true' : undefined"
-            @click="onToggleReviewer(option.login)"
+            @click="onToggleReviewer(option)"
           >
             <span class="picker-check" aria-hidden="true">
               <CarbonIcon v-if="isPendingRequested(option.login)" name="checkmark" :size="14" />
             </span>
             <span class="picker-item-copy">
-              <span class="picker-item-name">@{{ option.login }}</span>
+              <span class="picker-item-name">
+                @{{ option.login }}
+                <span v-if="option.kind === 'team'" class="picker-team-tag">team</span>
+              </span>
               <span v-if="option.name" class="picker-item-desc">{{ option.name }}</span>
             </span>
             <span
@@ -187,7 +190,7 @@ const isSaving = computed<boolean>(() => props.prReviewersState.status === 'savi
 const pendingUserLogins = computed<Set<string>>(() => {
   const set = new Set<string>();
   for (const rev of props.currentReviewers) {
-    if (rev.kind === 'user' && rev.state === 'PENDING') {
+    if (rev.state === 'PENDING') {
       set.add(rev.login.toLowerCase());
     }
   }
@@ -438,15 +441,24 @@ function onPopoverToggle(event: Event): void {
   }
 }
 
-function onToggleReviewer(login: string): void {
+function onToggleReviewer(option: RepoReviewerOption): void {
   if (isSaving.value || props.readOnly) {
     return;
   }
-  if (isPendingRequested(login)) {
-    emit('update-reviewers', props.pr, { removeUsers: [login] });
-  } else {
-    emit('update-reviewers', props.pr, { addUsers: [login] });
+  const selected = isPendingRequested(option.login);
+  if (option.kind === 'team') {
+    emit(
+      'update-reviewers',
+      props.pr,
+      selected ? { removeTeams: [option.login] } : { addTeams: [option.login] },
+    );
+    return;
   }
+  emit(
+    'update-reviewers',
+    props.pr,
+    selected ? { removeUsers: [option.login] } : { addUsers: [option.login] },
+  );
 }
 
 onUnmounted(() => {
@@ -520,6 +532,17 @@ onUnmounted(() => {
 .picker-title {
   font-size: 0.76rem;
   font-weight: 700;
+}
+
+.picker-team-tag {
+  margin-inline-start: 0.3rem;
+  padding: 0 0.25rem;
+  border-radius: 0.2rem;
+  background-color: var(--accent-blue-bg);
+  color: var(--accent-blue);
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
 }
 
 .picker-close-btn {
