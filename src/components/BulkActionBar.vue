@@ -100,10 +100,9 @@
 
         <div class="bulk-actions-group">
           <button
-            v-if="behindCount > 0"
             type="button"
             class="bulk-btn bulk-btn-blue"
-            :disabled="readOnly"
+            :disabled="readOnly || behindCount === 0"
             @click="$emit('bulk-sync')"
           >
             <CarbonIcon name="renew" :size="13" />
@@ -111,10 +110,9 @@
           </button>
 
           <button
-            v-if="failingCount > 0"
             type="button"
             class="bulk-btn bulk-btn-amber"
-            :disabled="readOnly"
+            :disabled="readOnly || failingCount === 0"
             @click="$emit('bulk-rerun')"
           >
             <CarbonIcon name="renew" :size="13" />
@@ -132,20 +130,18 @@
           </button>
 
           <button
-            v-if="readyForDraftCount > 0"
             type="button"
             class="bulk-btn"
-            :disabled="readOnly"
+            :disabled="readOnly || readyForDraftCount === 0"
             @click="$emit('bulk-draft', true)"
           >
             Mark Draft ({{ readyForDraftCount }})
           </button>
 
           <button
-            v-if="draftCount > 0"
             type="button"
             class="bulk-btn"
-            :disabled="readOnly"
+            :disabled="readOnly || draftCount === 0"
             @click="$emit('bulk-draft', false)"
           >
             Mark Ready ({{ draftCount }})

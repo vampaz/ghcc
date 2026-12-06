@@ -10,7 +10,7 @@
       class="draft-toggle-btn"
       :class="{ active: !activeDraft, 'active-ready': !activeDraft }"
       :aria-pressed="!activeDraft"
-      :aria-disabled="readOnly || isBusy ? 'true' : undefined"
+      :aria-disabled="!activeDraft || readOnly || isBusy ? 'true' : undefined"
       :aria-label="`Ready — ${prKey}`"
       :title="
         activeDraft ? 'Mark pull request ready for review' : 'Pull request is ready for review'
@@ -29,7 +29,7 @@
       class="draft-toggle-btn"
       :class="{ active: activeDraft, 'active-draft': activeDraft }"
       :aria-pressed="activeDraft"
-      :aria-disabled="readOnly || isBusy ? 'true' : undefined"
+      :aria-disabled="activeDraft || readOnly || isBusy ? 'true' : undefined"
       :aria-label="`Draft — ${prKey}`"
       :title="activeDraft ? 'Pull request is a draft' : 'Convert pull request to draft'"
       @click="onSelect(true)"

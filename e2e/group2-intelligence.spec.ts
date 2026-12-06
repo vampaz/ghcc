@@ -234,7 +234,7 @@ test('groups cross-repo mission PRs, navigates mission siblings in inspector, an
 
   await page.goto('/');
 
-  await page.getByRole('button', { name: /Missions/i }).click();
+  await page.getByRole('button', { name: /Group by mission/i }).click();
   const missionCard = page.locator('.mission-group-card');
   await expect(missionCard).toBeVisible();
   await expect(missionCard).toContainText('SEC-16');
@@ -315,7 +315,7 @@ test('surfaces blast-radius file overlaps on cards, inspector, and merge confirm
   const inspector = page.locator('.inspector-dialog.open');
   // CI-failing #101 defaults to Checks; switch to Overview to inspect Blast Radius overlaps
   await inspector.getByRole('tab', { name: /Overview/i }).click();
-  await expect(inspector).toContainText('Blast Radius · File Overlaps');
+  await expect(inspector).toContainText('File overlaps');
   await expect(inspector).toContainText('src/auth.ts');
 
   // Clicking overlapping PR jumps directly to inspect it
@@ -329,6 +329,6 @@ test('surfaces blast-radius file overlaps on cards, inspector, and merge confirm
   await firstCard.getByRole('menuitem', { name: /Squash — acme\/core-api#101/i }).click();
   const mergeDialog = page.locator('.merge-confirm-dialog');
   await expect(mergeDialog).toBeVisible();
-  await expect(mergeDialog).toContainText('Blast radius — shared files with open PRs');
+  await expect(mergeDialog).toContainText('File overlaps — shared files with open PRs');
   await expect(mergeDialog).toContainText('src/auth.ts');
 });

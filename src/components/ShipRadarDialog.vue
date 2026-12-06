@@ -9,7 +9,7 @@
     <div class="radar-shell">
       <header class="radar-header">
         <div class="radar-title-group">
-          <h2 id="ship-radar-title" class="radar-title">Ship / Deploy Radar</h2>
+          <h2 id="ship-radar-title" class="radar-title">Release status</h2>
           <span class="radar-sub">
             Merged pull requests waiting for a release or tag across active repositories
           </span>

@@ -5,7 +5,7 @@
       ref="triggerRef"
       type="button"
       class="preset-trigger"
-      :class="{ active: menuOpen }"
+      :class="{ active: menuOpen, 'preset-applied': Boolean(activePresetName) }"
       aria-haspopup="menu"
       :aria-expanded="menuOpen ? 'true' : 'false'"
       :aria-controls="popoverId"
@@ -13,7 +13,7 @@
       @pointerdown="onTriggerPointerDown"
       @click="onTriggerClick"
     >
-      <span>Presets</span>
+      <span>{{ activePresetName ?? 'Presets' }}</span>
       <span v-if="savedPresets.length > 0" class="preset-count mono-num">
         ({{ savedPresets.length }})
       </span>
@@ -50,10 +50,18 @@
             type="button"
             role="menuitem"
             class="picker-item"
+            :class="{ 'preset-item-active': preset.name === activePresetName }"
+            :aria-current="preset.name === activePresetName ? 'true' : undefined"
             @click="onApply(preset.filters)"
           >
             <span class="picker-item-name">{{ preset.name }}</span>
             <span class="picker-item-desc">{{ preset.description }}</span>
+            <CarbonIcon
+              v-if="preset.name === activePresetName"
+              name="checkmark"
+              :size="13"
+              class="preset-active-check"
+            />
           </button>
         </div>
       </div>
@@ -66,9 +74,17 @@
               type="button"
               role="menuitem"
               class="picker-item saved-preset-btn"
+              :class="{ 'preset-item-active': preset.name === activePresetName }"
+              :aria-current="preset.name === activePresetName ? 'true' : undefined"
               @click="onApply(preset.filters)"
             >
               <span class="picker-item-name">{{ preset.name }}</span>
+              <CarbonIcon
+                v-if="preset.name === activePresetName"
+                name="checkmark"
+                :size="13"
+                class="preset-active-check"
+              />
             </button>
             <button
               type="button"
@@ -118,11 +134,13 @@ interface Props {
   savedPresets: SavedFilterPreset[];
   saving?: boolean;
   error?: string | null;
+  activePresetName?: string | null;
 }
 
 withDefaults(defineProps<Props>(), {
   saving: false,
   error: null,
+  activePresetName: null,
 });
 
 const emit = defineEmits<{
@@ -297,6 +315,21 @@ onUnmounted(() => {
 .preset-picker {
   position: relative;
   display: inline-flex;
+}
+
+.preset-trigger.preset-applied {
+  border-color: var(--accent-blue);
+  color: var(--accent-blue);
+}
+
+.preset-item-active {
+  background-color: var(--accent-blue-bg);
+}
+
+.preset-active-check {
+  align-self: flex-end;
+  margin-block-start: -1.05rem;
+  color: var(--accent-blue);
 }
 
 .preset-trigger {

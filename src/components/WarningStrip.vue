@@ -115,9 +115,9 @@ function labelFor(code: WarningCode): string {
     case 'auth-error':
       return 'Auth Error';
     case 'mergeability-cached':
-      return 'Cached Merge';
+      return 'Cached merge status';
     case 'graphql-partial-error':
-      return 'Partial GraphQL';
+      return 'Partial data';
     case 'refresh-failed':
       return 'Refresh Error';
   }

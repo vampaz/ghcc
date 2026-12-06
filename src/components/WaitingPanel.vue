@@ -187,7 +187,7 @@ function compactRepo(fullName: string): string {
 
 function waitingReason(pr: PrView): string {
   if (pr.mergeQueue) {
-    return `queue #${pr.mergeQueue.position}`;
+    return `merge queue #${pr.mergeQueue.position}`;
   }
   if (pr.autoMerge) {
     return 'auto-merge';
@@ -205,7 +205,7 @@ function waitingReason(pr: PrView): string {
   if (pr.merge.state === 'behind') {
     return 'behind';
   }
-  return pr.merge.state === 'unknown' ? 'merge ?' : 'blocked';
+  return pr.merge.state === 'unknown' ? 'merge checking' : 'blocked';
 }
 </script>
 

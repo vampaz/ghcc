@@ -3426,7 +3426,7 @@ describe('DashboardApp', () => {
     // Toggle Missions grouping
     const missionBtn = wrapper.find('.mission-toggle-btn');
     expect(missionBtn.exists()).toBe(true);
-    expect(missionBtn.text()).toContain('Missions');
+    expect(missionBtn.text()).toContain('Group by mission');
     await missionBtn.trigger('click');
     await flushPromises();
 
@@ -3507,7 +3507,7 @@ describe('DashboardApp', () => {
     await firstCard.find('button[aria-label="Squash — acme/core-api#101"]').trigger('click');
     await flushPromises();
     const mergeDialog = wrapper.find('.merge-confirm-dialog');
-    expect(mergeDialog.text()).toContain('Blast radius');
+    expect(mergeDialog.text()).toContain('File overlaps');
     expect(mergeDialog.text()).toContain('src/auth.ts');
 
     wrapper.unmount();
@@ -3858,7 +3858,7 @@ describe('DashboardApp', () => {
 
     const dialog = wrapper.find('.ship-radar-dialog');
     expect(dialog.attributes('open')).toBeDefined();
-    expect(dialog.text()).toContain('Ship / Deploy Radar');
+    expect(dialog.text()).toContain('Release status');
     expect(dialog.text()).toContain('v3.2.0');
     expect(dialog.text()).toContain('1 unshipped');
     expect(dialog.text()).toContain('Has migration');

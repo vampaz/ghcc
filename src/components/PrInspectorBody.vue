@@ -98,7 +98,7 @@
               title="Arm auto-merge when checks and reviews pass"
               @click="confirmArmAutoMerge = true"
             >
-              Arm when green
+              Auto-merge when green
             </button>
           </div>
         </div>
@@ -195,6 +195,9 @@
       </div>
 
       <p class="tablist-overflow-hint">Swipe the tabs to see more</p>
+      <p v-if="defaultTabReason && activeTab === defaultTabForPr(pr)" class="default-tab-note">
+        {{ defaultTabReason }}
+      </p>
 
       <div class="inspector-panels">
         <div
@@ -257,11 +260,11 @@
             <section
               v-if="pr?.overlaps && pr.overlaps.length > 0"
               class="detail-section overlap-detail-section"
-              aria-label="Blast radius file overlaps"
+              aria-label="File overlaps with open pull requests"
             >
               <div class="detail-heading-row">
                 <h2 class="detail-heading">
-                  Blast Radius · File Overlaps
+                  File overlaps
                   <span class="mono-num detail-count">{{ pr.overlaps.length }}</span>
                 </h2>
               </div>
@@ -588,6 +591,9 @@
                                   {{ copiedCheckId === item.check.checkRunId ? 'Copied' : 'Copy' }}
                                 </button>
                               </div>
+                              <p v-if="copyError" class="check-log-copy-error" role="alert">
+                                {{ copyError }}
+                              </p>
                               <pre
                                 class="check-log-pre app-scroll"
                               ><code>{{ state.summary.logExcerpt }}</code></pre>
@@ -958,12 +964,25 @@
         >
           <div class="inspector-tabpanel-inner">
             <section class="detail-section" aria-label="Recent timeline">
-              <h2 class="detail-heading">Recent Timeline (Last 5)</h2>
+              <h2 class="detail-heading">Recent timeline</h2>
               <p v-if="inspector.detail.timeline.length === 0" class="empty-note">
                 No timeline events.
               </p>
+              <button
+                v-else-if="inspector.detail.timeline.length > 5"
+                type="button"
+                class="timeline-expand-btn"
+                :aria-expanded="timelineExpanded ? 'true' : 'false'"
+                @click="timelineExpanded = !timelineExpanded"
+              >
+                {{
+                  timelineExpanded
+                    ? 'Show last 5'
+                    : `Show all ${inspector.detail.timeline.length} events`
+                }}
+              </button>
               <ul v-else role="list" class="detail-list">
-                <li v-for="item in inspector.detail.timeline" :key="item.id" class="timeline-row">
+                <li v-for="item in visibleTimeline" :key="item.id" class="timeline-row">
                   <div class="timeline-top">
                     <span class="timeline-actor">@{{ item.actor }}</span>
                     <span class="timeline-age mono-num">{{
@@ -1162,6 +1181,38 @@ function defaultTabForPr(pr: PrView | null): InspectorTab {
 }
 
 const activeTab = ref<InspectorTab>(defaultTabForPr(props.pr));
+const timelineExpanded = ref(false);
+
+watch(
+  () => props.pr?.key,
+  () => {
+    timelineExpanded.value = false;
+  },
+);
+
+const visibleTimeline = computed(() => {
+  const timeline = props.inspector.status === 'open' ? props.inspector.detail.timeline : [];
+  return timelineExpanded.value ? timeline : timeline.slice(-5);
+});
+
+const defaultTabReason = computed<string | null>(() => {
+  if (!props.pr) {
+    return null;
+  }
+  if (props.pr.ci.state === 'failing') {
+    return 'Opened Checks because CI is failing.';
+  }
+  if (props.pr.sources.includes('review-requested')) {
+    return 'Opened Review because your review is requested.';
+  }
+  if ((props.pr.unresolvedThreadCount ?? 0) > 0) {
+    return 'Opened Review because there are unresolved threads.';
+  }
+  if (props.pr.review.decision === 'changes-requested') {
+    return 'Opened Review because changes were requested.';
+  }
+  return null;
+});
 
 function tabId(tab: InspectorTab): string {
   return `inspector-tab-${tabInstanceId}-${tab}`;
@@ -1604,6 +1655,7 @@ function onRerunJobClick(jobId: number): void {
 
 const expandedCheckIds = ref<Set<number>>(new Set());
 const copiedCheckId = ref<number | null>(null);
+const copyError = ref<string | null>(null);
 let copiedTimer: number | null = null;
 
 watch(
@@ -1689,6 +1741,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   }
   try {
     await navigator.clipboard.writeText(text);
+    copyError.value = null;
     copiedCheckId.value = checkRunId;
     if (typeof window !== 'undefined') {
       if (copiedTimer !== null) {
@@ -1702,7 +1755,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
       }, 2_000);
     }
   } catch {
-    // Ignore clipboard rejection in restricted contexts.
+    copyError.value = 'Could not copy automatically. Select the log text and copy it manually.';
   }
 }
 </script>
@@ -2385,6 +2438,31 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--ink-muted);
+}
+
+.check-log-copy-error {
+  margin: 0.25rem 0 0;
+  color: var(--accent-red);
+  font-size: 0.72rem;
+}
+
+.timeline-expand-btn {
+  align-self: flex-start;
+  min-block-size: var(--target-size, 1.75rem);
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.3rem;
+  background-color: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.default-tab-note {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.7rem;
 }
 
 .check-log-pre {

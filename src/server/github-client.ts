@@ -342,7 +342,7 @@ query PullDetail($owner: String!, $repo: String!, $number: Int!) {
         }
       }
       timelineItems(
-        last: 5
+        last: 20
         itemTypes: [
           PULL_REQUEST_COMMIT
           PULL_REQUEST_REVIEW

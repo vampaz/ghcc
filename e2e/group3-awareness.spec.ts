@@ -124,7 +124,7 @@ test('supports two-step arm when green and disarm auto-merge in the PR inspector
 
   const inspector = page.locator('.inspector-dialog.open');
   await expect(inspector).toBeVisible();
-  await inspector.getByRole('button', { name: 'Arm when green' }).click();
+  await inspector.getByRole('button', { name: 'Auto-merge when green' }).click();
   await inspector.getByRole('button', { name: 'Confirm arm (Squash)' }).click();
 
   await expect.poll(() => requests.length).toBe(1);
@@ -133,7 +133,7 @@ test('supports two-step arm when green and disarm auto-merge in the PR inspector
 
   await inspector.getByRole('button', { name: 'Disarm auto-merge' }).click();
   await expect.poll(() => requests.length).toBe(2);
-  await expect(inspector.getByRole('button', { name: 'Arm when green' })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: 'Auto-merge when green' })).toBeVisible();
 });
 
 test('displays reviewer load bottlenecks and highlights lightest-loaded reviewers in picker', async ({
@@ -292,7 +292,7 @@ test('opens Ship / Deploy Radar dialog and shows unshipped merged PRs with risk 
 
   await page.goto('/');
 
-  await page.getByRole('button', { name: 'Open Ship / Deploy Radar' }).click();
+  await page.getByRole('button', { name: 'Open release status' }).click();
   const dialog = page.locator('.ship-radar-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('v3.2.0');

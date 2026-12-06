@@ -9,14 +9,14 @@
       class="kpi-tile"
       :class="{ active: activeBucket === 'needs-me' }"
       :aria-pressed="activeBucket === 'needs-me'"
-      :title="`Needs You: ${needsMeCount} (${needsCiOrConflict} CI/conf · ${needsReview} rev${snoozedNeedsMeCount > 0 ? ` · +${snoozedNeedsMeCount} snoozed` : ''})`"
+      :title="`Needs You: ${needsMeCount} (${needsCiOrConflict} CI/conflict · ${needsReview} review${snoozedNeedsMeCount > 0 ? ` · +${snoozedNeedsMeCount} snoozed` : ''})`"
       @click="$emit('selectBucket', activeBucket === 'needs-me' ? '' : 'needs-me')"
     >
       <span class="kpi-label">Needs You</span>
       <span class="kpi-main">
         <span class="kpi-value mono-num" data-tone="warn">{{ needsMeCount }}</span>
         <span class="kpi-sub tabular">
-          {{ needsCiOrConflict }} CI/conf · {{ needsReview }} rev
+          {{ needsCiOrConflict }} CI/conflict · {{ needsReview }} review
           <template v-if="snoozedNeedsMeCount > 0"> · +{{ snoozedNeedsMeCount }} snoozed</template>
         </span>
       </span>

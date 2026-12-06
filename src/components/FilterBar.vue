@@ -78,10 +78,9 @@
       </label>
 
       <label
-        v-if="snoozedCount > 0 || snoozed"
         for="include-snoozed"
         class="drafts-checkbox"
-        :class="{ active: snoozed }"
+        :class="{ active: snoozed, muted: snoozedCount === 0 && !snoozed }"
       >
         <input
           id="include-snoozed"
@@ -108,21 +107,21 @@
         :saved-presets="savedPresets"
         :saving="presetsSaving"
         :error="presetsError"
+        :active-preset-name="activePresetName"
         @apply-preset="$emit('apply-preset', $event)"
         @save-preset="$emit('save-preset', $event)"
         @delete-preset="$emit('delete-preset', $event)"
       />
 
       <button
-        v-if="missionCount > 0 || groupByMission"
         type="button"
         class="mission-toggle-btn"
-        :class="{ active: groupByMission }"
+        :class="{ active: groupByMission, muted: missionCount === 0 && !groupByMission }"
         :aria-pressed="groupByMission ? 'true' : 'false'"
         @click="$emit('update:groupByMission', !groupByMission)"
       >
         <CarbonIcon name="branch" :size="13" />
-        <span>Missions</span>
+        <span>Group by mission</span>
         <span class="mission-count mono-num">({{ missionCount }})</span>
       </button>
     </div>
@@ -179,6 +178,7 @@ interface Props {
   savedPresets?: SavedFilterPreset[];
   presetsSaving?: boolean;
   presetsError?: string | null;
+  activePresetName?: string | null;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -190,6 +190,7 @@ const props = withDefaults(defineProps<Props>(), {
   savedPresets: () => [],
   presetsSaving: false,
   presetsError: null,
+  activePresetName: null,
 });
 
 const emit = defineEmits<{
@@ -369,6 +370,11 @@ defineExpose({ focusSearch });
   background-color: var(--accent-blue-bg);
   color: var(--accent-blue);
   font-weight: 600;
+}
+
+.drafts-checkbox.muted,
+.mission-toggle-btn.muted {
+  opacity: 0.62;
 }
 
 .drafts-checkbox {

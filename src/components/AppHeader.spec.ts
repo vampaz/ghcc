@@ -36,7 +36,7 @@ describe('AppHeader', () => {
     wrapper.unmount();
   });
 
-  it('shows the Install app control in settings only when install is available', async () => {
+  it('shows the Install app control in settings and disables it when install is unavailable', async () => {
     const baseProps = {
       viewerLogin: 'vampaz',
       fetchedAt: '2026-11-24T11:59:00.000Z',
@@ -50,7 +50,9 @@ describe('AppHeader', () => {
     const hiddenWrapper = mountWithDeps(AppHeader, {
       props: { ...baseProps, canInstallApp: false },
     });
-    expect(hiddenWrapper.find('[aria-label="Install ghcc as an app"]').exists()).toBe(false);
+    const hiddenInstall = hiddenWrapper.find('[aria-label="Install ghcc as an app"]');
+    expect(hiddenInstall.exists()).toBe(true);
+    expect(hiddenInstall.attributes('aria-disabled')).toBe('true');
     hiddenWrapper.unmount();
 
     const visibleWrapper = mountWithDeps(AppHeader, {

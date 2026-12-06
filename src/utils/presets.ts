@@ -92,6 +92,26 @@ export function dashboardFiltersToPresetFilters(
   };
 }
 
+export function presetFiltersEqual(
+  a: SavedFilterPreset['filters'],
+  b: SavedFilterPreset['filters'],
+): boolean {
+  const sameRepos =
+    typeof a.repos === 'string' || typeof b.repos === 'string'
+      ? a.repos === b.repos
+      : a.repos.length === b.repos.length && a.repos.every((repo) => b.repos.includes(repo));
+  return (
+    a.view === b.view &&
+    a.bucket === b.bucket &&
+    a.q === b.q &&
+    a.drafts === b.drafts &&
+    a.snoozed === b.snoozed &&
+    a.staleOnly === b.staleOnly &&
+    Boolean(a.groupByMission) === Boolean(b.groupByMission) &&
+    sameRepos
+  );
+}
+
 export function presetFiltersToDashboardFilters(
   filters: SavedFilterPreset['filters'],
 ): DashboardFilters {

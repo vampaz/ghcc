@@ -290,7 +290,6 @@
               >
                 <CarbonIcon name="branch" :size="13" />
                 <span>Squash and merge…</span>
-                <span class="menu-hint" aria-hidden="true">bypass</span>
               </button>
             </div>
           </div>
@@ -928,7 +927,7 @@ const cardTags = computed<CardTag[]>(() => {
   } else if (pr.bucket === 'ready') {
     tags.push({ key: 'status', label: 'ready', tone: 'ok' });
   } else if (pr.mergeQueue) {
-    tags.push({ key: 'status', label: `queue #${pr.mergeQueue.position}`, tone: 'blue' });
+    tags.push({ key: 'status', label: `merge queue #${pr.mergeQueue.position}`, tone: 'blue' });
   } else if (pr.autoMerge) {
     tags.push({ key: 'status', label: 'auto-merge', tone: 'blue' });
   } else if (pr.isDraft) {
@@ -975,7 +974,7 @@ const cardTags = computed<CardTag[]>(() => {
   if (pr.merge.state === 'unknown') {
     tags.push({
       key: 'merge-unknown',
-      label: 'merge ?',
+      label: 'merge checking',
       tone: 'muted',
       mono: true,
       title: 'GitHub computes mergeability lazily; ghcc will re-probe within rate caps.',

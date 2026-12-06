@@ -37,7 +37,7 @@
       <div v-if="overlapWarnings.length > 0" class="merge-dialog-warning" role="note">
         <CarbonIcon name="warning-alt" :size="16" class="merge-warning-icon" />
         <div class="merge-warning-list">
-          <strong>Blast radius — shared files with open PRs:</strong>
+          <strong>File overlaps — shared files with open PRs:</strong>
           <ul role="list" class="merge-warning-items">
             <li v-for="item in overlapWarnings" :key="item.prKey">
               <span class="mono-num">#{{ item.number }}</span>

@@ -66,6 +66,7 @@
           :saved-presets="savedPresets"
           :presets-saving="presetsSaving"
           :presets-error="presetsError"
+          :active-preset-name="activePresetName"
           @update:view="view = $event"
           @update:bucket="bucket = $event"
           @update:q="q = $event"
@@ -537,6 +538,7 @@ import type { PaletteCommand } from '@/utils/command-palette';
 import {
   BUILT_IN_PRESETS,
   dashboardFiltersToPresetFilters,
+  presetFiltersEqual,
   presetFiltersToDashboardFilters,
 } from '@/utils/presets';
 import { isPrReadyToMerge } from '@/utils/ready-to-merge';
@@ -1014,8 +1016,42 @@ function onSavePreset(name: string): void {
 }
 
 function onDeletePreset(id: string): void {
+  const preset = savedPresets.value.find((candidate) => candidate.id === id);
   void deleteFilterPreset(id);
+  if (preset) {
+    pushToast({
+      message: `Deleted preset "${preset.name}".`,
+      tone: 'info',
+      durationMs: 8_000,
+      action: {
+        label: 'Undo',
+        run: () => {
+          void saveFilterPreset(preset.name, preset.filters);
+        },
+      },
+    });
+  }
 }
+
+const currentPresetFilters = computed(() =>
+  dashboardFiltersToPresetFilters({
+    view: view.value,
+    bucket: bucket.value,
+    q: q.value,
+    repoSelection: repoSelection.value,
+    drafts: drafts.value,
+    snoozed: snoozed.value,
+    staleOnly: staleOnly.value,
+    groupByMission: groupByMission.value,
+  }),
+);
+
+const activePresetName = computed<string | null>(() => {
+  const match = [...BUILT_IN_PRESETS, ...savedPresets.value].find((preset) =>
+    presetFiltersEqual(preset.filters, currentPresetFilters.value),
+  );
+  return match?.name ?? null;
+});
 
 const filterBarRef = ref<InstanceType<typeof FilterBar> | null>(null);
 const cursorKey = ref<string | null>(null);
@@ -1891,7 +1927,7 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
     {
       id: 'app:ship-radar',
       category: 'App',
-      title: 'Open Ship / Deploy Radar',
+      title: 'Open release status',
       subtitle: 'View merged PRs not yet shipped in a release or tag',
       run: openShipRadar,
     },
@@ -1973,6 +2009,31 @@ function focusCardByIndex(index: number): void {
     `[data-pr-key="${CSS.escape(item.key)}"]`,
   );
   trigger?.focus();
+}
+
+function isShortcutContext(): boolean {
+  const active = document.activeElement;
+  if (!active || active === document.body || !(active instanceof HTMLElement)) {
+    return true;
+  }
+  if (active.dataset.prKey) {
+    return true;
+  }
+  return Boolean(active.closest('.action-queue'));
+}
+
+function focusedOrVisibleKey(): string | null {
+  const focused =
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement.dataset.prKey
+      : undefined;
+  if (focused) {
+    return focused;
+  }
+  if (cursorKey.value && primaryQueuePulls.value.some((pr) => pr.key === cursorKey.value)) {
+    return cursorKey.value;
+  }
+  return null;
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -2096,9 +2157,32 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     return;
   }
 
+  if (event.key === 'Enter') {
+    if (!isShortcutContext()) {
+      return;
+    }
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest('button, a, input, textarea, select, [contenteditable="true"]')
+    ) {
+      return;
+    }
+    const key = focusedOrVisibleKey();
+    const targetPr = key ? allPullRequests.value.find((pr) => pr.key === key) : null;
+    if (targetPr) {
+      event.preventDefault();
+      onSelectPr(targetPr);
+    }
+    return;
+  }
+
   if (event.key === 'r') {
     event.preventDefault();
     void fetchSnapshot(true);
+    return;
+  }
+
+  if (!isShortcutContext()) {
     return;
   }
 
@@ -2127,11 +2211,8 @@ function onGlobalKeydown(event: KeyboardEvent): void {
   }
 
   if (event.key === 'o') {
-    const key =
-      (document.activeElement instanceof HTMLElement
-        ? document.activeElement.dataset.prKey
-        : undefined) ?? activeKey.value;
-    const targetPr = allPullRequests.value.find((p) => p.key === key);
+    const key = focusedOrVisibleKey();
+    const targetPr = key ? allPullRequests.value.find((p) => p.key === key) : null;
     if (targetPr) {
       event.preventDefault();
       window.open(targetPr.url, '_blank', 'noopener,noreferrer');
@@ -2140,11 +2221,8 @@ function onGlobalKeydown(event: KeyboardEvent): void {
   }
 
   if (event.key === 'p' || event.key === 'z' || event.key === 'x') {
-    const key =
-      (document.activeElement instanceof HTMLElement
-        ? document.activeElement.dataset.prKey
-        : undefined) ?? activeKey.value;
-    const targetPr = allPullRequests.value.find((p) => p.key === key);
+    const key = focusedOrVisibleKey();
+    const targetPr = key ? allPullRequests.value.find((p) => p.key === key) : null;
     if (!targetPr) {
       return;
     }

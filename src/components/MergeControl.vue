@@ -1,93 +1,100 @@
 <template>
-  <div
-    class="merge-split"
-    :class="{
-      compact,
-      ready: isReadyToMerge,
-      merging: isBusy,
-      disabled: isBlocked || readOnly,
-    }"
-    role="group"
-    :aria-label="`Merge options for ${pr.key}`"
-  >
-    <button
-      type="button"
-      class="merge-main-btn"
-      :aria-disabled="isBlocked || readOnly ? 'true' : undefined"
-      :aria-label="mainAriaLabel"
-      :title="mainTooltip"
-      @click="onMainClick"
-    >
-      <progress v-if="isBusy" class="loading-spinner" aria-label="Merging pull request"></progress>
-      <CarbonIcon v-else :name="isMerged ? 'checkmark' : 'branch'" :size="13" />
-      <span>{{ mainLabel }}</span>
-    </button>
-
-    <button
-      :id="triggerId"
-      ref="caretRef"
-      type="button"
-      class="merge-caret-btn"
-      aria-haspopup="menu"
-      :aria-expanded="menuOpen ? 'true' : 'false'"
-      :aria-controls="menuId"
-      :aria-disabled="isBlocked || readOnly ? 'true' : undefined"
-      :aria-label="`Select merge method for ${pr.key}`"
-      title="Select merge method"
-      @click="onCaretClick"
-      @keydown="onCaretKeydown"
-    >
-      <CarbonIcon name="chevron-down" :size="14" />
-    </button>
-
+  <div class="merge-control">
     <div
-      :id="menuId"
-      ref="popoverRef"
-      popover="auto"
-      class="merge-menu-popover"
-      :class="{ 'fallback-open': fallbackOpen }"
-      @toggle="onPopoverToggle"
+      class="merge-split"
+      :class="{
+        compact,
+        ready: isReadyToMerge,
+        merging: isBusy,
+        disabled: isBlocked || readOnly,
+      }"
+      role="group"
+      :aria-label="`Merge options for ${pr.key}`"
     >
-      <div
-        ref="menuListRef"
-        role="menu"
-        class="merge-menu"
-        :aria-labelledby="triggerId"
-        @keydown="onMenuKeydown"
+      <button
+        type="button"
+        class="merge-main-btn"
+        :aria-disabled="isBlocked || readOnly ? 'true' : undefined"
+        :aria-label="mainAriaLabel"
+        :title="mainTooltip"
+        @click="onMainClick"
       >
-        <button
-          type="button"
-          role="menuitemradio"
-          class="merge-menu-item"
-          :aria-checked="selectedMethod === 'squash' ? 'true' : 'false'"
-          @click="selectMethod('squash')"
-        >
-          <span class="merge-menu-check" aria-hidden="true">
-            <CarbonIcon v-if="selectedMethod === 'squash'" name="checkmark" :size="14" />
-          </span>
-          <span class="merge-menu-copy">
-            <span class="merge-menu-title">Squash and merge</span>
-            <span class="merge-menu-desc">Combine all commits into one commit on base</span>
-          </span>
-        </button>
+        <progress
+          v-if="isBusy"
+          class="loading-spinner"
+          aria-label="Merging pull request"
+        ></progress>
+        <CarbonIcon v-else :name="isMerged ? 'checkmark' : 'branch'" :size="13" />
+        <span>{{ mainLabel }}</span>
+      </button>
 
-        <button
-          type="button"
-          role="menuitemradio"
-          class="merge-menu-item"
-          :aria-checked="selectedMethod === 'merge' ? 'true' : 'false'"
-          @click="selectMethod('merge')"
+      <button
+        :id="triggerId"
+        ref="caretRef"
+        type="button"
+        class="merge-caret-btn"
+        aria-haspopup="menu"
+        :aria-expanded="menuOpen ? 'true' : 'false'"
+        :aria-controls="menuId"
+        :aria-disabled="isBlocked || readOnly ? 'true' : undefined"
+        :aria-label="`Select merge method for ${pr.key}`"
+        title="Select merge method"
+        @click="onCaretClick"
+        @keydown="onCaretKeydown"
+      >
+        <CarbonIcon name="chevron-down" :size="14" />
+      </button>
+
+      <div
+        :id="menuId"
+        ref="popoverRef"
+        popover="auto"
+        class="merge-menu-popover"
+        :class="{ 'fallback-open': fallbackOpen }"
+        @toggle="onPopoverToggle"
+      >
+        <div
+          ref="menuListRef"
+          role="menu"
+          class="merge-menu"
+          :aria-labelledby="triggerId"
+          @keydown="onMenuKeydown"
         >
-          <span class="merge-menu-check" aria-hidden="true">
-            <CarbonIcon v-if="selectedMethod === 'merge'" name="checkmark" :size="14" />
-          </span>
-          <span class="merge-menu-copy">
-            <span class="merge-menu-title">Create a merge commit</span>
-            <span class="merge-menu-desc">Add all commits with a regular merge commit</span>
-          </span>
-        </button>
+          <button
+            type="button"
+            role="menuitemradio"
+            class="merge-menu-item"
+            :aria-checked="selectedMethod === 'squash' ? 'true' : 'false'"
+            @click="selectMethod('squash')"
+          >
+            <span class="merge-menu-check" aria-hidden="true">
+              <CarbonIcon v-if="selectedMethod === 'squash'" name="checkmark" :size="14" />
+            </span>
+            <span class="merge-menu-copy">
+              <span class="merge-menu-title">Squash and merge</span>
+              <span class="merge-menu-desc">Combine all commits into one commit on base</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitemradio"
+            class="merge-menu-item"
+            :aria-checked="selectedMethod === 'merge' ? 'true' : 'false'"
+            @click="selectMethod('merge')"
+          >
+            <span class="merge-menu-check" aria-hidden="true">
+              <CarbonIcon v-if="selectedMethod === 'merge'" name="checkmark" :size="14" />
+            </span>
+            <span class="merge-menu-copy">
+              <span class="merge-menu-title">Create a merge commit</span>
+              <span class="merge-menu-desc">Add all commits with a regular merge commit</span>
+            </span>
+          </button>
+        </div>
       </div>
     </div>
+    <p v-if="blockedReason && !compact" class="merge-block-reason">{{ blockedReason }}</p>
   </div>
 </template>
 
@@ -132,6 +139,15 @@ const isMerged = computed<boolean>(() => props.mergeState.status === 'merged');
 const hasConflicts = computed<boolean>(() => props.pr.merge.state === 'conflicting');
 const isBlocked = computed<boolean>(() => isBusy.value || isMerged.value || hasConflicts.value);
 const isReadyToMerge = computed<boolean>(() => isPrReadyToMerge(props.pr));
+const blockedReason = computed<string | null>(() => {
+  if (hasConflicts.value) {
+    return 'Resolve merge conflicts before merging.';
+  }
+  if (!isReadyToMerge.value && !isBusy.value && !isMerged.value) {
+    return 'Merge is blocked until required checks and reviews pass.';
+  }
+  return null;
+});
 
 const mainLabel = computed<string>(() => {
   if (isBusy.value) {
@@ -362,6 +378,20 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.merge-control {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.merge-block-reason {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.68rem;
+  line-height: 1.3;
+}
+
 .merge-split {
   position: relative;
   flex: 0 0 auto;

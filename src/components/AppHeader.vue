@@ -49,36 +49,15 @@
       </div>
 
       <div class="header-right">
-        <div
-          v-if="isRateLimitLow && (rateLimit?.graphql || rateLimit?.core)"
-          class="rate-gauges is-low"
-          aria-label="Low GitHub API rate limit warning"
-        >
-          <span
-            v-if="rateLimit?.graphql"
-            class="rate-chip mono-num"
-            :title="`GraphQL resets ${formatRelativeAge(rateLimit.graphql.resetAt, nowMs)}`"
-          >
-            GQL {{ rateLimit.graphql.remaining }}/{{ rateLimit.graphql.limit }}
-          </span>
-          <span
-            v-if="rateLimit?.core"
-            class="rate-chip mono-num"
-            :title="`REST core resets ${formatRelativeAge(rateLimit.core.resetAt, nowMs)}`"
-          >
-            REST {{ rateLimit.core.remaining }}/{{ rateLimit.core.limit }}
-          </span>
-        </div>
-
         <button
           type="button"
           class="header-btn ship-radar-btn"
-          aria-label="Open Ship / Deploy Radar"
+          aria-label="Open release status"
           title="View merged PRs not yet shipped in a release or tag"
           @click="$emit('openShipRadar')"
         >
           <CarbonIcon name="launch" :size="14" />
-          <span class="btn-label">Ship Radar</span>
+          <span class="btn-label">Releases</span>
         </button>
 
         <button
@@ -143,11 +122,6 @@
             @pointerdown="onSettingsPointerDown"
             @click="onSettingsClick"
           >
-            <CarbonIcon
-              :name="resolvedTheme === 'dark' ? 'moon' : 'sun'"
-              :size="14"
-              class="settings-theme-icon"
-            />
             <span class="settings-label-desktop">Settings</span>
             <span class="settings-label-mobile">Menu</span>
             <span
@@ -197,7 +171,7 @@
                   @click="onMobileOpenShipRadar"
                 >
                   <CarbonIcon name="launch" :size="14" />
-                  <span>Ship Radar</span>
+                  <span>Releases</span>
                 </button>
                 <button
                   type="button"
@@ -261,12 +235,17 @@
                 </button>
               </div>
 
-              <div v-if="canInstallApp" class="settings-row">
+              <div class="settings-row">
                 <span class="settings-label">App</span>
                 <button
                   type="button"
                   class="header-btn settings-action-btn"
-                  :aria-disabled="isInstallingApp ? 'true' : undefined"
+                  :aria-disabled="!canInstallApp || isInstallingApp ? 'true' : undefined"
+                  :title="
+                    canInstallApp
+                      ? 'Install ghcc as an app'
+                      : 'App install is available in supported browsers'
+                  "
                   aria-label="Install ghcc as an app"
                   @click="onInstallAppClick"
                 >
@@ -626,7 +605,7 @@ function onRefreshClick(): void {
 }
 
 function onInstallAppClick(): void {
-  if (props.isInstallingApp) {
+  if (!props.canInstallApp || props.isInstallingApp) {
     return;
   }
   emit('installApp');
