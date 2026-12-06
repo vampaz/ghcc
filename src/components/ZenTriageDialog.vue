@@ -259,6 +259,13 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.target instanceof HTMLElement && event.target.closest('a')) {
     return;
   }
+  if (
+    (event.key === ' ' || event.key === 'Enter') &&
+    event.target instanceof HTMLElement &&
+    event.target.closest('button, input, select, textarea')
+  ) {
+    return;
+  }
   switch (event.key) {
     case ' ':
     case 'j':

@@ -857,12 +857,6 @@ function onMobileOpenPalette(): void {
   font-weight: 600;
 }
 
-.rate-gauges {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
 .rate-chip {
   font-size: 0.75rem;
   color: var(--ink-secondary);
@@ -919,7 +913,6 @@ function onMobileOpenPalette(): void {
   font-size: 0.68rem;
 }
 
-.rate-gauges.is-low .rate-chip,
 .settings-quota.is-low .rate-chip {
   border-color: var(--accent-amber);
   background-color: var(--accent-amber-bg);
@@ -1179,7 +1172,6 @@ function onMobileOpenPalette(): void {
   .palette-trigger-btn,
   .read-only-label,
   .settings-label-desktop,
-  .rate-gauges,
   .freshness-next {
     display: none;
   }
@@ -1258,10 +1250,8 @@ function onMobileOpenPalette(): void {
   .freshness-next,
   .ship-radar-btn,
   .palette-trigger-btn,
-  .settings-theme-icon,
   .settings-label-desktop,
-  .read-only-label,
-  .rate-gauges {
+  .read-only-label {
     display: none;
   }
 
