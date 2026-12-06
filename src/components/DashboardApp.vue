@@ -10,6 +10,8 @@
     <a href="#action-queue" class="skip-link visually-hidden">Skip to action queue</a>
 
     <AppHeader
+      @open-history="openHistory"
+      @open-zen="openZen"
       :viewer-login="snapshot?.viewer.login"
       :fetched-at="snapshot?.fetchedAt"
       :now-ms="nowMs"
@@ -340,6 +342,7 @@
       :read-only="readOnly"
       @select-all-visible="selectAllVisible"
       @clear-selection="clearBulkSelection"
+      @copy-agent-prompt="onCopyAgentPrompt"
       @bulk-sync="requestBulkSync(selectedBulkPulls)"
       @bulk-rerun="requestBulkRerun(selectedBulkPulls)"
       @bulk-pin="runBulkPin(selectedBulkPulls)"
@@ -449,6 +452,30 @@
       </div>
     </footer>
 
+    <ZenTriageDialog
+      :open="zenOpen"
+      :pr="zenPr"
+      :index="zenIndex"
+      :total="zenQueue.length"
+      :read-only="readOnly"
+      @close="zenOpen = false"
+      @next="zenNext"
+      @prev="zenPrev"
+      @approve="zenApprove"
+      @merge="zenMerge"
+      @rerun="zenRerun"
+      @snooze="zenSnooze"
+    />
+
+    <HistoryDialog
+      :open="historyOpen"
+      :points="historyState.status === 'ready' ? historyState.points : []"
+      :loading="historyState.status === 'loading'"
+      :error="historyState.status === 'error' ? historyState.error : null"
+      @close="historyOpen = false"
+      @refresh="refreshHistory"
+    />
+
     <MergeConfirmDialog
       :open="mergeConfirm.status === 'open'"
       :pr="mergeConfirm.status === 'open' ? mergeConfirm.pr : null"
@@ -490,6 +517,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import ActionQueue from '@/components/ActionQueue.vue';
 import AppHeader from '@/components/AppHeader.vue';
+import HistoryDialog from '@/components/HistoryDialog.vue';
+import ZenTriageDialog from '@/components/ZenTriageDialog.vue';
 import BulkActionBar from '@/components/BulkActionBar.vue';
 import CiOutageBanner from '@/components/CiOutageBanner.vue';
 import CommandPaletteDialog from '@/components/CommandPaletteDialog.vue';
@@ -518,6 +547,7 @@ import {
   toggleRepoInSelection,
   useUrlState,
 } from '@/composables/use-url-state';
+import type { MetricsPoint } from '@/server/metrics-store';
 import type {
   CiOutageAlert,
   FlakyCheckSummary,
@@ -534,6 +564,7 @@ import {
   type BulkPreflightState,
   type BulkRunKind,
 } from '@/utils/bulk-runner';
+import { buildAgentPrompt } from '@/utils/agent-prompt';
 import type { PaletteCommand } from '@/utils/command-palette';
 import {
   BUILT_IN_PRESETS,
@@ -735,6 +766,9 @@ async function onConfirmMerge(pr: PrView, mergeMethod: MergeMethod): Promise<voi
   const merged = await mergePullRequest(pr, mergeMethod);
   if (merged) {
     closeMergeConfirm();
+    if (zenOpen.value) {
+      zenNext();
+    }
     pushToast({
       message: `Merged ${pr.key}.`,
       tone: 'success',
@@ -851,6 +885,107 @@ const {
   applyFilters,
   resetFilters,
 } = useUrlState();
+
+type HistoryState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'ready'; points: MetricsPoint[] }
+  | { status: 'error'; error: string };
+
+const zenOpen = ref<boolean>(false);
+const zenIndex = ref<number>(0);
+const zenQueue = computed<PrView[]>(
+  () =>
+    snapshot.value?.pullRequests.filter((pr) => pr.bucket === 'needs-me' && !isPrSnoozed(pr)) ?? [],
+);
+const zenPr = computed<PrView | null>(() => zenQueue.value[zenIndex.value] ?? null);
+
+watch(
+  () => zenQueue.value.length,
+  (length) => {
+    if (zenIndex.value > Math.max(0, length - 1)) {
+      zenIndex.value = Math.max(0, length - 1);
+    }
+  },
+);
+
+function openZen(): void {
+  zenIndex.value = 0;
+  zenOpen.value = true;
+}
+
+function zenNext(): void {
+  if (zenIndex.value < zenQueue.value.length - 1) {
+    zenIndex.value += 1;
+  }
+}
+
+function zenPrev(): void {
+  if (zenIndex.value > 0) {
+    zenIndex.value -= 1;
+  }
+}
+
+async function zenApprove(pr: PrView): Promise<void> {
+  if (readOnly.value) {
+    return;
+  }
+  const ok = await submitPullReview(pr, 'APPROVE');
+  if (ok) {
+    zenNext();
+  }
+}
+
+function zenMerge(pr: PrView): void {
+  if (readOnly.value) {
+    return;
+  }
+  openMergeConfirm(pr, 'squash');
+}
+
+async function zenRerun(pr: PrView): Promise<void> {
+  if (readOnly.value) {
+    return;
+  }
+  await rerunPullChecks(pr);
+}
+
+async function zenSnooze(pr: PrView, condition: SnoozeCondition): Promise<void> {
+  if (readOnly.value) {
+    return;
+  }
+  const ok = await updatePullTriage(pr, 'snooze', condition);
+  if (ok) {
+    zenNext();
+  }
+}
+
+const historyOpen = ref<boolean>(false);
+const historyState = ref<HistoryState>({ status: 'idle' });
+
+async function refreshHistory(): Promise<void> {
+  historyState.value = { status: 'loading' };
+  try {
+    const response = await fetch('/api/metrics');
+    if (!response.ok) {
+      throw new Error(`History request failed (HTTP ${response.status}).`);
+    }
+    const data = (await response.json()) as { points?: MetricsPoint[] };
+    historyState.value = { status: 'ready', points: data.points ?? [] };
+  } catch (error) {
+    historyState.value = {
+      status: 'error',
+      error: error instanceof Error ? error.message : 'Could not load history.',
+    };
+  }
+}
+
+function openHistory(): void {
+  historyOpen.value = true;
+  if (historyState.value.status === 'idle' || historyState.value.status === 'error') {
+    void refreshHistory();
+  }
+}
 
 const paletteOpen = ref<boolean>(false);
 const shipRadarOpen = ref<boolean>(false);
@@ -1053,6 +1188,23 @@ function onSavePreset(name: string): void {
     groupByMission: groupByMission.value,
   });
   void saveFilterPreset(name, filters);
+}
+
+async function onCopyAgentPrompt(pr: PrView): Promise<void> {
+  const prompt = buildAgentPrompt(pr);
+  try {
+    if (!navigator.clipboard?.writeText) {
+      throw new Error('Clipboard unavailable');
+    }
+    await navigator.clipboard.writeText(prompt);
+    pushToast({
+      message: `Copied agent prompt for ${pr.key}.`,
+      tone: 'success',
+      durationMs: 6_000,
+    });
+  } catch {
+    window.prompt('Copy the agent prompt:', prompt);
+  }
 }
 
 function onDeletePreset(id: string): void {
@@ -1816,6 +1968,16 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
         },
       });
     }
+    commands.push({
+      id: `active:agent-prompt:${activePr.key}`,
+      category: 'Active PR',
+      title: `Copy agent prompt for ${shortKey}`,
+      subtitle: activePr.title,
+      keywords: activePr.key,
+      run: () => {
+        void onCopyAgentPrompt(activePr);
+      },
+    });
     if (activePr.ci.state === 'failing') {
       commands.push({
         id: `active:rerun:${activePr.key}`,
@@ -1960,6 +2122,14 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
       shortcut: 'r',
       run: () => {
         void fetchSnapshot(true);
+      },
+    },
+    {
+      id: 'app:history',
+      category: 'App',
+      title: 'Open 7-day history',
+      run: () => {
+        openHistory();
       },
     },
     {

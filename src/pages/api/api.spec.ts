@@ -36,8 +36,11 @@ import {
   selectFailedLatestWorkflowRunIds,
   type GitHubClient,
 } from '@/server/github-client';
+import { MetricsStore } from '@/server/metrics-store';
 import { getRuntime, setRuntimeForTesting } from '@/server/runtime';
 import { createSnapshotService } from '@/server/snapshot-service';
+
+const metricsStore = new MetricsStore(join(tmpdir(), 'ghcc-api-spec-metrics.jsonl'));
 import { StateStore } from '@/server/state-store';
 import type { SnapshotResponse } from '@/types/pr';
 
@@ -81,7 +84,7 @@ describe('API routes (mocked fetch)', () => {
       stateStore,
       now: nowFn,
     });
-    setRuntimeForTesting({ tokenStore, githubClient, stateStore, snapshotService });
+    setRuntimeForTesting({ tokenStore, githubClient, stateStore, metricsStore, snapshotService });
     return { snapshotService };
   }
 
@@ -205,7 +208,13 @@ describe('API routes (mocked fetch)', () => {
       stateStore,
       now: () => nowMs,
     });
-    setRuntimeForTesting({ tokenStore, githubClient: gh1, stateStore, snapshotService: svc1 });
+    setRuntimeForTesting({
+      tokenStore,
+      githubClient: gh1,
+      stateStore,
+      metricsStore,
+      snapshotService: svc1,
+    });
 
     // Populate persisted snapshot on disk
     const initial = await getSnapshot(
@@ -223,7 +232,13 @@ describe('API routes (mocked fetch)', () => {
       stateStore,
       now: () => nowMs,
     });
-    setRuntimeForTesting({ tokenStore, githubClient: gh2, stateStore, snapshotService: svc2 });
+    setRuntimeForTesting({
+      tokenStore,
+      githubClient: gh2,
+      stateStore,
+      metricsStore,
+      snapshotService: svc2,
+    });
 
     const warmRes = await getSnapshot(
       makeApiContext(new Request('http://127.0.0.1:4321/api/snapshot')),

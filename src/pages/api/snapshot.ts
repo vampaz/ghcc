@@ -16,7 +16,7 @@ function matchesIfNoneMatch(header: string | null, etag: string): boolean {
 }
 
 export const GET: APIRoute = async ({ request }) => {
-  const { snapshotService } = getRuntime();
+  const { snapshotService, metricsStore } = getRuntime();
   const url = new URL(request.url);
   const waitForInFlight = url.searchParams.get('wait') === '1';
   const result = await snapshotService.getSnapshot({ waitForInFlight });
@@ -36,6 +36,8 @@ export const GET: APIRoute = async ({ request }) => {
       },
     });
   }
+
+  void metricsStore.record(result.snapshot);
 
   return new Response(JSON.stringify(result.snapshot), {
     status: 200,

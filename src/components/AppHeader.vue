@@ -236,6 +236,32 @@
               </div>
 
               <div class="settings-row">
+                <span class="settings-label">Zen</span>
+                <button
+                  type="button"
+                  class="header-btn settings-action-btn"
+                  aria-label="Open Zen triage mode"
+                  @click="$emit('openZen')"
+                >
+                  <CarbonIcon name="maximize" :size="14" />
+                  <span>Zen triage</span>
+                </button>
+              </div>
+
+              <div class="settings-row">
+                <span class="settings-label">History</span>
+                <button
+                  type="button"
+                  class="header-btn settings-action-btn"
+                  aria-label="Open 7-day history"
+                  @click="$emit('openHistory')"
+                >
+                  <CarbonIcon name="renew" :size="14" />
+                  <span>7-day history</span>
+                </button>
+              </div>
+
+              <div class="settings-row">
                 <span class="settings-label">App</span>
                 <button
                   type="button"
@@ -344,6 +370,8 @@ const emit = defineEmits<{
   updatePollInterval: [ms: number];
   openPalette: [];
   openShipRadar: [];
+  openHistory: [];
+  openZen: [];
   toggleNotifications: [];
   installApp: [];
   toggleReadOnly: [];

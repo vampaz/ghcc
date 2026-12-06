@@ -256,6 +256,17 @@
                 <span class="menu-hint" aria-hidden="true">›</span>
               </button>
 
+              <button
+                type="button"
+                class="card-more-item"
+                role="menuitem"
+                :aria-label="`Copy agent prompt — ${pr.key}`"
+                @click="onOverflowCopyAgentPrompt"
+              >
+                <CarbonIcon name="terminal" :size="13" />
+                <span>Copy agent prompt</span>
+              </button>
+
               <hr class="card-more-sep" />
 
               <button
@@ -412,6 +423,7 @@ const emit = defineEmits<{
   'toggle-pin': [pr: PrView];
   snooze: [pr: PrView, condition: SnoozeCondition];
   unsnooze: [pr: PrView];
+  'copy-agent-prompt': [pr: PrView];
 }>();
 
 function onCheckClick(event: MouseEvent): void {
@@ -726,6 +738,11 @@ function onOverflowOpenSnooze(): void {
   }
   closeMoreMenu(false);
   snoozePickerRef.value?.openMenu();
+}
+
+function onOverflowCopyAgentPrompt(): void {
+  closeMoreMenu(false);
+  emit('copy-agent-prompt', props.pr);
 }
 
 function onOverflowOpenLabels(): void {

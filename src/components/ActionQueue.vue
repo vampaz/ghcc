@@ -123,6 +123,7 @@
               @toggle-pin="$emit('toggle-pin', $event)"
               @snooze="(target, condition) => $emit('snooze', target, condition)"
               @unsnooze="$emit('unsnooze', $event)"
+              @copy-agent-prompt="$emit('copy-agent-prompt', $event)"
             >
               <template #inline-inspector>
                 <slot name="inline-inspector" :pr="pr" />
@@ -167,6 +168,7 @@
               @toggle-pin="$emit('toggle-pin', $event)"
               @snooze="(target, condition) => $emit('snooze', target, condition)"
               @unsnooze="$emit('unsnooze', $event)"
+              @copy-agent-prompt="$emit('copy-agent-prompt', $event)"
             >
               <template #inline-inspector>
                 <slot name="inline-inspector" :pr="pr" />
@@ -215,6 +217,7 @@
               @toggle-pin="$emit('toggle-pin', $event)"
               @snooze="(target, condition) => $emit('snooze', target, condition)"
               @unsnooze="$emit('unsnooze', $event)"
+              @copy-agent-prompt="$emit('copy-agent-prompt', $event)"
             >
               <template #inline-inspector>
                 <slot name="inline-inspector" :pr="pr" />
@@ -259,6 +262,7 @@
               @toggle-pin="$emit('toggle-pin', $event)"
               @snooze="(target, condition) => $emit('snooze', target, condition)"
               @unsnooze="$emit('unsnooze', $event)"
+              @copy-agent-prompt="$emit('copy-agent-prompt', $event)"
             >
               <template #inline-inspector>
                 <slot name="inline-inspector" :pr="pr" />
@@ -299,6 +303,7 @@
           @toggle-pin="$emit('toggle-pin', $event)"
           @snooze="(target, condition) => $emit('snooze', target, condition)"
           @unsnooze="$emit('unsnooze', $event)"
+          @copy-agent-prompt="$emit('copy-agent-prompt', $event)"
         >
           <template #inline-inspector>
             <slot name="inline-inspector" :pr="pr" />
@@ -394,6 +399,7 @@ defineEmits<{
   'toggle-pin': [pr: PrView];
   snooze: [pr: PrView, condition: SnoozeCondition];
   unsnooze: [pr: PrView];
+  'copy-agent-prompt': [pr: PrView];
   'show-snoozed': [];
   'select-bucket': [bucket: BucketFilter];
   retry: [];
