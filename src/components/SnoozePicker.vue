@@ -22,6 +22,7 @@
       :title="isSnoozed ? 'Change or clear snooze' : 'Snooze this pull request (z)'"
       @pointerdown="onTriggerPointerDown"
       @click="onTriggerClick"
+      @keydown="onTriggerKeydown"
     >
       <progress v-if="isSaving" class="loading-spinner" aria-label="Updating snooze"></progress>
       <CarbonIcon v-else name="time" :size="13" />
@@ -57,10 +58,12 @@
       </p>
 
       <div
+        ref="menuListRef"
         role="menu"
         :aria-label="headless ? triggerAriaLabel : undefined"
         :aria-labelledby="headless ? undefined : triggerId"
         class="picker-list"
+        @keydown="onMenuKeydown"
       >
         <button
           v-if="isSnoozed"
@@ -128,6 +131,7 @@ const popoverId = `snooze-popover-${uid}`;
 
 const triggerRef = ref<HTMLButtonElement | null>(null);
 const popoverRef = ref<HTMLElement | null>(null);
+const menuListRef = ref<HTMLElement | null>(null);
 const menuOpen = ref<boolean>(false);
 const fallbackOpen = ref<boolean>(false);
 let wasOpenOnPointerDown = false;
@@ -203,6 +207,13 @@ function onDocumentClickOutside(event: MouseEvent): void {
     return;
   }
   closeMenu(false);
+  if (typeof window !== 'undefined') {
+    window.setTimeout(() => {
+      if (document.activeElement === document.body) {
+        (triggerRef.value ?? props.fallbackAnchor)?.focus();
+      }
+    }, 0);
+  }
 }
 
 function attachFallbackListeners(): void {
@@ -241,6 +252,51 @@ function closeMenu(restoreFocus = false): void {
   if (restoreFocus) {
     (triggerRef.value ?? props.fallbackAnchor)?.focus();
   }
+}
+
+function getMenuItems(): HTMLButtonElement[] {
+  return Array.from(
+    menuListRef.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
+  );
+}
+
+function onTriggerKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+    return;
+  }
+  event.preventDefault();
+  if (menuOpen.value) {
+    getMenuItems()[0]?.focus();
+  } else {
+    openMenu();
+  }
+}
+
+function onMenuKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Tab') {
+    closeMenu(false);
+    return;
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    return;
+  }
+  const items = getMenuItems();
+  if (items.length === 0) {
+    return;
+  }
+  event.preventDefault();
+  const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+  let nextIndex = 0;
+  if (event.key === 'Home') {
+    nextIndex = 0;
+  } else if (event.key === 'End') {
+    nextIndex = items.length - 1;
+  } else if (event.key === 'ArrowUp') {
+    nextIndex = currentIndex <= 0 ? items.length - 1 : currentIndex - 1;
+  } else {
+    nextIndex = currentIndex < 0 || currentIndex >= items.length - 1 ? 0 : currentIndex + 1;
+  }
+  items[nextIndex]?.focus();
 }
 
 function openMenu(): void {
@@ -303,6 +359,11 @@ function onPopoverToggle(event: Event): void {
     detachFallbackListeners();
     if (typeof window !== 'undefined') {
       window.removeEventListener('resize', onWindowResize);
+      window.setTimeout(() => {
+        if (document.activeElement === document.body) {
+          (triggerRef.value ?? props.fallbackAnchor)?.focus();
+        }
+      }, 0);
     }
   }
 }

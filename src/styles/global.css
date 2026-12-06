@@ -33,6 +33,7 @@
   --accent-emerald-bg: light-dark(#ecfdf5, #0b261d);
   --accent-blue: light-dark(#1d4ed8, #60a5fa);
   --accent-blue-bg: light-dark(#eff6ff, #11223a);
+  --text-on-accent: light-dark(#ffffff, #0b1017);
 
   --focus-ring: light-dark(#1d4ed8, #60a5fa);
 

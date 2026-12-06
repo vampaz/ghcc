@@ -812,8 +812,31 @@ export function useDashboardState(
     }
   }
 
+  let lastAnnouncedSnapshotKey: string | null = null;
+
+  function snapshotAnnouncementKey(data: SnapshotResponse): string {
+    const counts = `${data.counts.needsMe}:${data.counts.ready}:${data.counts.waiting}`;
+    const pulls = data.pullRequests
+      .map(
+        (pr) =>
+          `${pr.key}:${pr.bucket}:${pr.ci.state}:${pr.review.decision ?? ''}:${pr.merge.state}:${pr.unresolvedThreadCount ?? 0}:${pr.isDraft ? 1 : 0}`,
+      )
+      .join('|');
+    return `${counts}#${pulls}`;
+  }
+
   function announceSnapshot(data: SnapshotResponse): void {
-    announcement.value = `Updated pull requests: ${data.counts.needsMe} need you, ${data.counts.ready} ready to merge, ${data.counts.waiting} waiting.`;
+    const key = snapshotAnnouncementKey(data);
+    if (key === lastAnnouncedSnapshotKey) {
+      return;
+    }
+    const isFirstLoad = lastAnnouncedSnapshotKey === null;
+    lastAnnouncedSnapshotKey = key;
+    if (data.pullRequests.length === 0) {
+      announcement.value = 'No open pull requests.';
+      return;
+    }
+    announcement.value = `${isFirstLoad ? 'Loaded' : 'Updated'} pull requests: ${data.counts.needsMe} need you, ${data.counts.ready} ready to merge, ${data.counts.waiting} waiting.`;
   }
 
   let fetchInFlight = false;

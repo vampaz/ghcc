@@ -742,6 +742,7 @@ async function onConfirmMerge(pr: PrView, mergeMethod: MergeMethod): Promise<voi
         run: () => window.open(pr.url, '_blank', 'noopener,noreferrer'),
       },
     });
+    window.setTimeout(focusQueueStart, 0);
   }
 }
 
@@ -1278,6 +1279,32 @@ watch(hasBulkBar, async (present) => {
   }
 });
 
+function announceSelection(): void {
+  const count = checkedKeys.value.size;
+  announcement.value =
+    count === 0
+      ? 'Bulk selection cleared.'
+      : `${count} pull request${count === 1 ? '' : 's'} selected.`;
+}
+
+function focusQueueStart(): void {
+  void nextTick(() => {
+    if (document.activeElement && document.activeElement !== document.body) {
+      return;
+    }
+    const trigger = document.querySelector<HTMLButtonElement>('.action-queue .pr-card-trigger');
+    if (trigger) {
+      trigger.focus();
+      return;
+    }
+    const queue = document.querySelector<HTMLElement>('.action-queue');
+    if (queue) {
+      queue.setAttribute('tabindex', '-1');
+      queue.focus();
+    }
+  });
+}
+
 function onToggleCheck(pr: PrView, shiftKey: boolean): void {
   if (bulkState.value.status === 'done') {
     bulkState.value = IDLE_BULK_ACTION_STATE;
@@ -1294,6 +1321,7 @@ function onToggleCheck(pr: PrView, shiftKey: boolean): void {
       }
       checkedKeys.value = next;
       lastCheckedKey.value = pr.key;
+      announceSelection();
       return;
     }
   }
@@ -1304,6 +1332,7 @@ function onToggleCheck(pr: PrView, shiftKey: boolean): void {
   }
   checkedKeys.value = next;
   lastCheckedKey.value = pr.key;
+  announceSelection();
 }
 
 function selectAllVisible(): void {
@@ -1311,11 +1340,17 @@ function selectAllVisible(): void {
     bulkState.value = IDLE_BULK_ACTION_STATE;
   }
   checkedKeys.value = new Set(primaryQueuePulls.value.map((pr) => pr.key));
+  announceSelection();
 }
 
-function clearBulkSelection(): void {
+function clearBulkSelection(announce = true): void {
+  const hadSelection = checkedKeys.value.size > 0;
   checkedKeys.value = new Set();
   lastCheckedKey.value = null;
+  if (announce && hadSelection) {
+    announceSelection();
+    focusQueueStart();
+  }
 }
 
 function cancelBulkAction(): void {
@@ -1428,7 +1463,7 @@ async function runBulkSync(targets: PrView[]): Promise<void> {
       return { ok: true };
     },
   });
-  clearBulkSelection();
+  clearBulkSelection(false);
 }
 
 function requestBulkRerun(targets: PrView[]): void {
@@ -1481,7 +1516,7 @@ async function runBulkRerun(targets: PrView[]): Promise<void> {
       return { ok: true };
     },
   });
-  clearBulkSelection();
+  clearBulkSelection(false);
 }
 
 async function runBulkPin(targets: PrView[]): Promise<void> {
@@ -1504,7 +1539,7 @@ async function runBulkPin(targets: PrView[]): Promise<void> {
       return ok ? { ok: true } : { ok: false, error: st?.status === 'error' ? st.error : 'Failed' };
     },
   });
-  clearBulkSelection();
+  clearBulkSelection(false);
 }
 
 async function runBulkSnooze(targets: PrView[]): Promise<void> {
@@ -1530,7 +1565,7 @@ async function runBulkSnooze(targets: PrView[]): Promise<void> {
       return ok ? { ok: true } : { ok: false, error: st?.status === 'error' ? st.error : 'Failed' };
     },
   });
-  clearBulkSelection();
+  clearBulkSelection(false);
 
   const succeededKeys = new Set(finalState.status === 'idle' ? [] : finalState.succeeded);
   const snoozedPulls = targets.filter((pr) => succeededKeys.has(pr.key));
@@ -1599,7 +1634,7 @@ async function runBulkDraft(targets: PrView[], targetDraft: boolean): Promise<vo
       return { ok: true };
     },
   });
-  clearBulkSelection();
+  clearBulkSelection(false);
 }
 
 const readyPullRequests = computed<PrView[]>(() =>

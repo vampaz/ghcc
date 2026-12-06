@@ -195,7 +195,7 @@ const dismissedOutages = computed<CiOutageAlert[]>(() =>
 
 .outage-action-btn.primary:hover {
   background-color: var(--accent-red);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .outage-dismiss-btn {

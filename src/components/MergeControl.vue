@@ -432,7 +432,7 @@ onUnmounted(() => {
 .merge-split.ready .merge-main-btn:hover:not([aria-disabled='true']),
 .merge-split.ready .merge-caret-btn:hover:not([aria-disabled='true']) {
   background-color: var(--accent-emerald);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .merge-main-btn[aria-disabled='true'],

@@ -49,4 +49,40 @@ describe('CommandPaletteDialog', () => {
 
     wrapper.unmount();
   });
+
+  it('exposes the active option and supports Home, End, and paging keys', async () => {
+    const commands = Array.from({ length: 15 }, (_, index) =>
+      makeCommand({ id: `cmd-${index}`, title: `Command ${index}` }),
+    );
+    const wrapper = mountWithDeps(CommandPaletteDialog, {
+      props: { open: true, commands },
+    });
+    await flushPromises();
+
+    const input = wrapper.find('.palette-input');
+    expect(input.attributes('role')).toBe('combobox');
+    expect(input.attributes('aria-controls')).toBe(
+      wrapper.find('[role="listbox"]').attributes('id'),
+    );
+
+    const firstId = input.attributes('aria-activedescendant');
+    expect(firstId).toBeTruthy();
+    expect(wrapper.find(`#${firstId}`).text()).toContain('Command 0');
+
+    await input.trigger('keydown', { key: 'End' });
+    const endId = input.attributes('aria-activedescendant');
+    expect(wrapper.find(`#${endId}`).text()).toContain('Command 14');
+
+    await input.trigger('keydown', { key: 'Home' });
+    expect(wrapper.find(`#${input.attributes('aria-activedescendant')}`).text()).toContain(
+      'Command 0',
+    );
+
+    await input.trigger('keydown', { key: 'PageDown' });
+    expect(wrapper.find(`#${input.attributes('aria-activedescendant')}`).text()).toContain(
+      'Command 10',
+    );
+
+    wrapper.unmount();
+  });
 });

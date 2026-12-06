@@ -194,6 +194,8 @@
         </button>
       </div>
 
+      <p class="tablist-overflow-hint">Swipe the tabs to see more</p>
+
       <div class="inspector-panels">
         <div
           role="tabpanel"
@@ -1840,7 +1842,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 
 .sync-action-btn:hover:not([aria-disabled='true']) {
   background-color: var(--accent-blue);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .sync-action-btn.synced {
@@ -2233,7 +2235,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 
 .check-summary-retry-btn,
 .check-log-copy-btn {
-  min-block-size: 1.45rem;
+  min-block-size: var(--target-size, 1.45rem);
   padding: 0.1rem 0.45rem;
   border-radius: 0.25rem;
   border: 1px solid var(--border-strong);
@@ -2495,7 +2497,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   border-radius: 0.35rem;
   border: 1px solid var(--accent-blue);
   background-color: var(--accent-blue);
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
@@ -2515,12 +2517,12 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 .qr-submit-changes {
   border-color: var(--accent-red);
   background-color: var(--accent-red);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .qr-cancel-btn,
 .thread-action-btn {
-  min-block-size: 1.65rem;
+  min-block-size: var(--target-size, 1.65rem);
   padding: 0.15rem 0.5rem;
   border-radius: 0.3rem;
   border: 1px solid var(--border-strong);
@@ -2935,7 +2937,7 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
 .auto-merge-btn.confirm {
   border-color: var(--accent-blue);
   background-color: var(--accent-blue);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .auto-merge-btn.armed {
@@ -2983,6 +2985,19 @@ async function copyLogExcerpt(checkRunId: number, text: string): Promise<void> {
   flex-direction: column;
   gap: 0.85rem;
   min-inline-size: 0;
+}
+
+.tablist-overflow-hint {
+  display: none;
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.7rem;
+}
+
+@media (pointer: coarse) {
+  .tablist-overflow-hint {
+    display: block;
+  }
 }
 
 .inspector-tablist {

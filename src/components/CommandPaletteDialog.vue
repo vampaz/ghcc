@@ -16,6 +16,11 @@
           v-model="query"
           type="search"
           class="palette-input"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded="true"
+          :aria-controls="listboxId"
+          :aria-activedescendant="activeOptionId"
           placeholder="Type a command, preset, or PR number..."
           autocomplete="off"
         />
@@ -31,6 +36,7 @@
       </div>
 
       <div
+        :id="listboxId"
         ref="resultsRef"
         class="palette-results app-scroll"
         role="listbox"
@@ -45,6 +51,7 @@
             <div class="palette-group-title">{{ group.category }}</div>
             <button
               v-for="entry in group.items"
+              :id="optionId(entry.cmd.id)"
               :key="entry.cmd.id"
               type="button"
               role="option"
@@ -93,7 +100,9 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-const inputId = `command-palette-input-${useId()}`;
+const paletteId = useId();
+const inputId = `command-palette-input-${paletteId}`;
+const listboxId = `command-palette-listbox-${paletteId}`;
 const dialogRef = ref<HTMLDialogElement | null>(null);
 const inputRef = ref<HTMLInputElement | null>(null);
 const resultsRef = ref<HTMLElement | null>(null);
@@ -103,6 +112,15 @@ const activeIndex = ref<number>(0);
 const rankedCommands = computed<PaletteCommand[]>(() =>
   filterAndRankCommands(props.commands, query.value),
 );
+
+function optionId(commandId: string): string {
+  return `command-palette-option-${paletteId}-${commandId.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+}
+
+const activeOptionId = computed<string | undefined>(() => {
+  const active = rankedCommands.value[activeIndex.value];
+  return active ? optionId(active.id) : undefined;
+});
 
 const groupedCommands = computed<
   Array<{ category: CommandCategory; items: Array<{ cmd: PaletteCommand; flatIndex: number }> }>
@@ -207,6 +225,23 @@ function onPaletteKeydown(event: KeyboardEvent): void {
   if (event.key === 'ArrowUp') {
     event.preventDefault();
     activeIndex.value = (activeIndex.value - 1 + total) % total;
+    return;
+  }
+  if (event.key === 'Home') {
+    event.preventDefault();
+    activeIndex.value = 0;
+    return;
+  }
+  if (event.key === 'End') {
+    event.preventDefault();
+    activeIndex.value = total - 1;
+    return;
+  }
+  if (event.key === 'PageDown' || event.key === 'PageUp') {
+    event.preventDefault();
+    const pageSize = 10;
+    const delta = event.key === 'PageDown' ? pageSize : -pageSize;
+    activeIndex.value = Math.min(total - 1, Math.max(0, activeIndex.value + delta));
     return;
   }
   if (event.key === 'Enter') {

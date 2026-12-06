@@ -458,7 +458,7 @@ function onConfirm(): void {
 .merge-submit-btn {
   border: 1px solid var(--accent-emerald);
   background-color: var(--accent-emerald);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .merge-submit-btn.bypass {

@@ -13,6 +13,7 @@
       :aria-label="`Edit reviewers — ${pr.key}`"
       @pointerdown="onTriggerPointerDown"
       @click="onTriggerClick"
+      @keydown="onTriggerKeydown"
     >
       <progress v-if="isSaving" class="loading-spinner" aria-label="Updating reviewers"></progress>
       <span>Edit reviewers</span>
@@ -81,7 +82,14 @@
           }}
         </div>
 
-        <div v-else role="menu" :aria-labelledby="triggerId" class="picker-list">
+        <div
+          v-else
+          ref="menuListRef"
+          role="menu"
+          :aria-labelledby="triggerId"
+          class="picker-list"
+          @keydown="onMenuKeydown"
+        >
           <button
             v-for="option in filteredOptions"
             :key="option.login"
@@ -167,6 +175,7 @@ const filterInputId = `reviewer-filter-${uid}`;
 
 const triggerRef = ref<HTMLButtonElement | null>(null);
 const popoverRef = ref<HTMLElement | null>(null);
+const menuListRef = ref<HTMLElement | null>(null);
 const filterInputRef = ref<HTMLInputElement | null>(null);
 const menuOpen = ref<boolean>(false);
 const fallbackOpen = ref<boolean>(false);
@@ -273,6 +282,13 @@ function onDocumentClickOutside(event: MouseEvent): void {
     return;
   }
   closeMenu(false);
+  if (typeof window !== 'undefined') {
+    window.setTimeout(() => {
+      if (document.activeElement === document.body) {
+        triggerRef.value?.focus();
+      }
+    }, 0);
+  }
 }
 
 function detachListeners(): void {
@@ -302,7 +318,55 @@ function closeMenu(restoreFocus = false): void {
   }
 }
 
-function openMenu(): void {
+let focusFirstOnOpen = false;
+
+function getMenuItems(): HTMLButtonElement[] {
+  return Array.from(
+    menuListRef.value?.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]') ?? [],
+  );
+}
+
+function onTriggerKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+    return;
+  }
+  event.preventDefault();
+  if (menuOpen.value) {
+    getMenuItems()[0]?.focus();
+  } else {
+    openMenu(true);
+  }
+}
+
+function onMenuKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Tab') {
+    closeMenu(false);
+    return;
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    return;
+  }
+  const items = getMenuItems();
+  if (items.length === 0) {
+    return;
+  }
+  event.preventDefault();
+  const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+  let nextIndex = 0;
+  if (event.key === 'Home') {
+    nextIndex = 0;
+  } else if (event.key === 'End') {
+    nextIndex = items.length - 1;
+  } else if (event.key === 'ArrowUp') {
+    nextIndex = currentIndex <= 0 ? items.length - 1 : currentIndex - 1;
+  } else {
+    nextIndex = currentIndex < 0 || currentIndex >= items.length - 1 ? 0 : currentIndex + 1;
+  }
+  items[nextIndex]?.focus();
+}
+
+function openMenu(focusFirst = false): void {
+  focusFirstOnOpen = focusFirst;
   emit('load-reviewers', props.pr);
   const popover = popoverRef.value;
   const trigger = triggerRef.value;
@@ -328,7 +392,11 @@ function openMenu(): void {
   }
   void nextTick(() => {
     positionPopover();
-    filterInputRef.value?.focus();
+    if (fallbackOpen.value) {
+      const first = focusFirstOnOpen ? getMenuItems()[0] : null;
+      (first ?? filterInputRef.value)?.focus();
+      focusFirstOnOpen = false;
+    }
   });
 }
 
@@ -358,7 +426,9 @@ function onPopoverToggle(event: Event): void {
     menuOpen.value = true;
     void nextTick(() => {
       positionPopover();
-      filterInputRef.value?.focus();
+      const first = focusFirstOnOpen ? getMenuItems()[0] : null;
+      (first ?? filterInputRef.value)?.focus();
+      focusFirstOnOpen = false;
     });
   } else {
     menuOpen.value = false;

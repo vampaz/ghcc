@@ -336,7 +336,7 @@ function waitingReason(pr: PrView): string {
 
 .waiting-sync-btn:hover:not([aria-disabled='true']) {
   background-color: var(--accent-blue);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .waiting-sync-btn.synced {
@@ -444,6 +444,17 @@ function waitingReason(pr: PrView): string {
   .waiting-actions {
     padding: 0 0.5rem 0.45rem;
     justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }
 </style>

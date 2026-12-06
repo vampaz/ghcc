@@ -1,5 +1,5 @@
 <template>
-  <div v-if="hasAlerts" class="warning-strip" role="alert">
+  <div v-if="hasAlerts" class="warning-strip" aria-live="polite" aria-atomic="false">
     <div class="warning-items">
       <div v-if="offlineNotice" class="warning-row" data-severity="error">
         <span class="warning-tag">{{ offlineTagLabel }}</span>

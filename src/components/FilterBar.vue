@@ -471,7 +471,7 @@ defineExpose({ focusSearch });
     inset-inline-start: 0.15rem;
     top: 50%;
     transform: translateY(-50%);
-    color: #ffffff;
+    color: var(--text-on-accent);
     font-size: 0.72rem;
     font-weight: 700;
     line-height: 1;
@@ -609,7 +609,7 @@ defineExpose({ focusSearch });
   padding: 0 0.25rem;
   border-radius: 999px;
   background-color: var(--accent-blue);
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: 0.68rem;
   font-weight: 700;
   line-height: 1.35;
@@ -684,6 +684,17 @@ defineExpose({ focusSearch });
 
   .search-kbd {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }
 </style>

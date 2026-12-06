@@ -60,7 +60,7 @@
 
       <div v-if="savedPresets.length > 0" class="picker-section">
         <span class="picker-section-label">Saved views</span>
-        <div class="picker-list">
+        <div role="menu" :aria-labelledby="triggerId" class="picker-list">
           <div v-for="preset in savedPresets" :key="preset.id" class="saved-preset-row">
             <button
               type="button"
@@ -72,6 +72,7 @@
             </button>
             <button
               type="button"
+              role="menuitem"
               class="preset-delete-btn"
               :aria-label="`Delete preset ${preset.name}`"
               @click="$emit('delete-preset', preset.id)"
@@ -467,7 +468,7 @@ onUnmounted(() => {
   border-radius: 0.35rem;
   border: 1px solid var(--accent-blue);
   background-color: var(--accent-blue);
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;

@@ -28,7 +28,6 @@
           type="button"
           class="pr-card-trigger"
           :data-pr-key="pr.key"
-          :aria-expanded="isSelected"
           @click="$emit('select', pr)"
         >
           <span class="pr-top-row">
@@ -1180,7 +1179,7 @@ const diffWidths = computed(() => {
 
 .mark-ready-btn:hover:not([aria-disabled='true']) {
   background-color: var(--accent-emerald);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .mark-ready-btn[aria-disabled='true'] {
@@ -1607,7 +1606,7 @@ const diffWidths = computed(() => {
 
 .sync-btn:hover:not([aria-disabled='true']) {
   background-color: var(--accent-blue);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .sync-btn.synced {
