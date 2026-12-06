@@ -34,81 +34,24 @@
           <span class="pr-top-row">
             <span class="pr-key mono-num">{{ pr.key }}</span>
             <span class="pr-tags">
-              <span v-if="isPinned" class="tag" data-tone="blue">pinned</span>
-              <span v-if="isSnoozed" class="tag" data-tone="muted">{{ snoozeBadgeText }}</span>
               <span
-                v-if="recentChange"
+                v-for="tag in visibleCardTags"
+                :key="tag.key"
                 class="tag"
-                :data-tone="recentChange.tone"
-                :title="`Changed in latest poll: ${recentChange.label}`"
+                :class="{ 'mono-num': tag.mono }"
+                :data-tone="tag.tone"
+                :title="tag.title"
               >
-                {{ recentChange.label }}
+                {{ tag.label }}
               </span>
               <span
-                v-if="sharedCiChecks.length > 0"
-                class="tag"
-                data-tone="red"
-                :title="`Shared CI outage affecting multiple PRs: ${sharedCiChecks.join(', ')}`"
-              >
-                shared CI
-              </span>
-              <span
-                v-if="(pr.ci.flakyChecks?.length ?? 0) > 0"
-                class="tag"
-                data-tone="amber"
-                :title="`Known flaky CI check(s) in this repo: ${pr.ci.flakyChecks!.join(', ')}`"
-              >
-                flaky CI
-              </span>
-              <span v-if="pr.mission" class="tag mono-num" data-tone="blue" :title="missionTooltip">
-                {{ pr.mission.label }}
-                <template v-if="pr.mission.mergeOrder && pr.mission.mergeTotal">
-                  · {{ pr.mission.mergeOrder }}/{{ pr.mission.mergeTotal }}
-                </template>
-              </span>
-              <span
-                v-if="(pr.overlaps?.length ?? 0) > 0"
-                class="tag mono-num"
-                data-tone="amber"
-                :title="overlapTooltip"
-              >
-                {{ pr.overlaps!.length }}
-                {{ pr.overlaps!.length === 1 ? 'overlap' : 'overlaps' }}
-              </span>
-              <span
-                v-if="(pr.unresolvedThreadCount ?? 0) > 0"
-                class="tag mono-num"
-                data-tone="amber"
-                :title="`${pr.unresolvedThreadCount} unresolved review ${pr.unresolvedThreadCount === 1 ? 'thread' : 'threads'}`"
-              >
-                {{ pr.unresolvedThreadCount }} unresolved
-              </span>
-              <span v-if="!pr.sources.includes('authored')" class="tag" data-tone="muted">
-                @{{ pr.author }}
-              </span>
-              <span
-                v-if="pr.idleDays > 3"
-                class="tag"
-                data-tone="stale"
-                :title="`No commits for ${pr.idleDays} days`"
-              >
-                stale
-              </span>
-              <span v-if="reviewBadge" class="tag" data-tone="amber">{{ reviewBadge }}</span>
-              <span v-else-if="pr.bucket === 'ready'" class="tag" data-tone="ok">ready</span>
-              <span v-else-if="pr.mergeQueue" class="tag" data-tone="blue">
-                queue #{{ pr.mergeQueue.position }}
-              </span>
-              <span v-else-if="pr.autoMerge" class="tag" data-tone="blue">auto-merge</span>
-              <span v-else-if="pr.isDraft" class="tag" data-tone="muted">draft</span>
-
-              <span
-                v-if="pr.merge.state === 'unknown'"
-                class="tag mono-num"
+                v-if="hiddenTagCount > 0"
+                class="tag tag-overflow mono-num"
                 data-tone="muted"
-                title="GitHub computes mergeability lazily; ghcc will re-probe within rate caps."
+                :title="hiddenTagsTitle"
+                :aria-label="`${hiddenTagCount} more tags: ${hiddenTagsTitle}`"
               >
-                merge ?
+                +{{ hiddenTagCount }}
               </span>
             </span>
           </span>
@@ -196,7 +139,7 @@
           }"
           :aria-disabled="isRerunBusy || readOnly ? 'true' : undefined"
           :aria-label="rerunAriaLabel"
-          title="Re-run failed GitHub Actions workflow runs"
+          title="Re-run failed CI for this pull request"
           @click="onRerunClick"
         >
           <progress
@@ -296,7 +239,7 @@
                 @click="onOverflowOpenSnooze"
               >
                 <CarbonIcon name="time" :size="13" />
-                <span>{{ isSnoozed ? 'Manage snooze…' : 'Snooze…' }}</span>
+                <span>{{ isSnoozed ? 'Manage snooze' : 'Snooze' }}</span>
                 <span class="menu-hint" aria-hidden="true">z</span>
               </button>
 
@@ -310,7 +253,7 @@
                 @click="onOverflowOpenLabels"
               >
                 <CarbonIcon name="tag" :size="13" />
-                <span>Labels…</span>
+                <span>Labels</span>
                 <span class="menu-hint" aria-hidden="true">›</span>
               </button>
 
@@ -391,29 +334,7 @@
       </div>
     </div>
 
-    <p v-if="labelState.status === 'error'" class="sync-error" role="alert">
-      {{ labelState.error }}
-    </p>
-
-    <p v-if="mergeState.status === 'error'" class="sync-error" role="alert">
-      {{ mergeState.error }}
-    </p>
-
-    <p v-if="draftState.status === 'error'" class="sync-error" role="alert">
-      {{ draftState.error }}
-    </p>
-
-    <p v-if="syncState.status === 'error'" class="sync-error" role="alert">
-      {{ syncState.error }}
-    </p>
-
-    <p v-if="rerunState.status === 'error'" class="sync-error" role="alert">
-      {{ rerunState.error }}
-    </p>
-
-    <p v-if="triageState.status === 'error'" class="sync-error" role="alert">
-      {{ triageState.error }}
-    </p>
+    <ErrorGroup v-if="cardErrors.length > 0" class="sync-error" :errors="cardErrors" />
 
     <slot name="inline-inspector" />
   </li>
@@ -422,6 +343,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, useId } from 'vue';
 import CarbonIcon from '@/components/CarbonIcon.vue';
+import ErrorGroup from '@/components/ErrorGroup.vue';
 import LabelPicker from '@/components/LabelPicker.vue';
 import MergeControl from '@/components/MergeControl.vue';
 import SnoozePicker from '@/components/SnoozePicker.vue';
@@ -942,6 +864,152 @@ const reviewBadge = computed<string | null>(() => {
   return props.pr.review.requestKind === 'team' ? 'team review' : 'review';
 });
 
+type CardTagTone =
+  | 'ok'
+  | 'amber'
+  | 'red'
+  | 'blue'
+  | 'muted'
+  | 'stale'
+  | 'violet'
+  | 'teal'
+  | 'orange';
+
+interface CardTag {
+  key: string;
+  label: string;
+  tone: CardTagTone;
+  title?: string;
+  mono?: boolean;
+}
+
+const MAX_VISIBLE_TAGS = 4;
+
+const cardTags = computed<CardTag[]>(() => {
+  const pr = props.pr;
+  const tags: CardTag[] = [];
+  if (props.sharedCiChecks.length > 0) {
+    tags.push({
+      key: 'shared-ci',
+      label: 'shared CI',
+      tone: 'red',
+      title: `Shared CI outage affecting multiple PRs: ${props.sharedCiChecks.join(', ')}`,
+    });
+  }
+  if ((pr.unresolvedThreadCount ?? 0) > 0) {
+    const count = pr.unresolvedThreadCount ?? 0;
+    tags.push({
+      key: 'unresolved',
+      label: `${count} unresolved`,
+      tone: 'violet',
+      mono: true,
+      title: `${count} unresolved review ${count === 1 ? 'thread' : 'threads'}`,
+    });
+  }
+  if ((pr.overlaps?.length ?? 0) > 0) {
+    const count = pr.overlaps?.length ?? 0;
+    tags.push({
+      key: 'overlaps',
+      label: `${count} ${count === 1 ? 'overlap' : 'overlaps'}`,
+      tone: 'orange',
+      mono: true,
+      title: overlapTooltip.value,
+    });
+  }
+  if ((pr.ci.flakyChecks?.length ?? 0) > 0) {
+    tags.push({
+      key: 'flaky-ci',
+      label: 'flaky CI',
+      tone: 'amber',
+      title: `Known flaky CI check(s) in this repo: ${pr.ci.flakyChecks?.join(', ')}`,
+    });
+  }
+  if (reviewBadge.value) {
+    tags.push({ key: 'review', label: reviewBadge.value, tone: 'teal' });
+  } else if (pr.bucket === 'ready') {
+    tags.push({ key: 'status', label: 'ready', tone: 'ok' });
+  } else if (pr.mergeQueue) {
+    tags.push({ key: 'status', label: `queue #${pr.mergeQueue.position}`, tone: 'blue' });
+  } else if (pr.autoMerge) {
+    tags.push({ key: 'status', label: 'auto-merge', tone: 'blue' });
+  } else if (pr.isDraft) {
+    tags.push({ key: 'status', label: 'draft', tone: 'muted' });
+  }
+  if (isPinned.value) {
+    tags.push({ key: 'pinned', label: 'pinned', tone: 'blue' });
+  }
+  if (isSnoozed.value) {
+    tags.push({ key: 'snoozed', label: snoozeBadgeText.value, tone: 'muted' });
+  }
+  if (pr.mission) {
+    const mergeOrder =
+      pr.mission.mergeOrder && pr.mission.mergeTotal
+        ? ` · ${pr.mission.mergeOrder}/${pr.mission.mergeTotal}`
+        : '';
+    tags.push({
+      key: 'mission',
+      label: `${pr.mission.label}${mergeOrder}`,
+      tone: 'blue',
+      mono: true,
+      title: missionTooltip.value,
+    });
+  }
+  if (props.recentChange) {
+    tags.push({
+      key: 'recent',
+      label: props.recentChange.label,
+      tone: props.recentChange.tone,
+      title: `Changed in latest poll: ${props.recentChange.label}`,
+    });
+  }
+  if (pr.idleDays > 3) {
+    tags.push({
+      key: 'stale',
+      label: 'stale',
+      tone: 'stale',
+      title: `No commits for ${pr.idleDays} days`,
+    });
+  }
+  if (!pr.sources.includes('authored')) {
+    tags.push({ key: 'author', label: `@${pr.author}`, tone: 'muted' });
+  }
+  if (pr.merge.state === 'unknown') {
+    tags.push({
+      key: 'merge-unknown',
+      label: 'merge ?',
+      tone: 'muted',
+      mono: true,
+      title: 'GitHub computes mergeability lazily; ghcc will re-probe within rate caps.',
+    });
+  }
+  return tags;
+});
+
+const visibleCardTags = computed<CardTag[]>(() => cardTags.value.slice(0, MAX_VISIBLE_TAGS));
+const hiddenTagCount = computed<number>(() =>
+  Math.max(0, cardTags.value.length - MAX_VISIBLE_TAGS),
+);
+const hiddenTagsTitle = computed<string>(() =>
+  cardTags.value
+    .slice(MAX_VISIBLE_TAGS)
+    .map((tag) => tag.label)
+    .join(' · '),
+);
+
+const cardErrors = computed<Array<{ label: string; message: string }>>(() => {
+  const entries: Array<{ label: string; state: { status: string; error?: string } }> = [
+    { label: 'Merge', state: props.mergeState },
+    { label: 'Draft', state: props.draftState },
+    { label: 'Sync', state: props.syncState },
+    { label: 'Re-run', state: props.rerunState },
+    { label: 'Labels', state: props.labelState },
+    { label: 'Triage', state: props.triageState },
+  ];
+  return entries
+    .filter((entry) => entry.state.status === 'error' && Boolean(entry.state.error))
+    .map((entry) => ({ label: entry.label, message: entry.state.error ?? '' }));
+});
+
 const ciWidths = computed(() => {
   const { passing, failing, pending, state } = props.pr.ci;
   const total = passing + failing.length + pending;
@@ -1332,6 +1400,28 @@ const diffWidths = computed(() => {
   background-color: var(--accent-red-bg);
   color: var(--accent-red);
   border-color: color-mix(in srgb, var(--accent-red) 55%, transparent);
+}
+
+.tag[data-tone='violet'] {
+  background-color: light-dark(#f5f3ff, #221b33);
+  color: light-dark(#6d28d9, #c4b5fd);
+  border-color: color-mix(in srgb, light-dark(#6d28d9, #c4b5fd) 55%, transparent);
+}
+
+.tag[data-tone='teal'] {
+  background-color: light-dark(#f0fdfa, #0b2422);
+  color: light-dark(#0f766e, #5eead4);
+  border-color: color-mix(in srgb, light-dark(#0f766e, #5eead4) 55%, transparent);
+}
+
+.tag[data-tone='orange'] {
+  background-color: light-dark(#fff7ed, #2a1a0b);
+  color: light-dark(#c2410c, #fdba74);
+  border-color: color-mix(in srgb, light-dark(#c2410c, #fdba74) 55%, transparent);
+}
+
+.tag-overflow {
+  cursor: default;
 }
 
 .pr-title {

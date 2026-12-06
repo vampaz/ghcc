@@ -90,7 +90,7 @@ test('re-runs failed CI from both the PR card and individual failing job in the 
   await failingCard.locator('.pr-card-trigger').click();
   const inspector = page.locator('.inspector-dialog');
   await expect(inspector).toHaveClass(/open/);
-  await expect(inspector.locator('.checks-rerun-btn')).toContainText('Re-run failed');
+  await expect(inspector.locator('.checks-rerun-btn')).toContainText('Re-run CI');
 
   const jobRerunBtn = inspector.locator('.check-rerun-btn').first();
   await expect(jobRerunBtn).toContainText('Re-run');

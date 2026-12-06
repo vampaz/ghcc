@@ -473,11 +473,11 @@ const headingLabel = computed<string>(() => {
     case 'ready':
       return 'Action Queue · Ready to Merge';
     case 'waiting':
-      return 'Filtered Queue · Waiting on Others';
+      return 'Action Queue · Waiting on Others';
     case 'draft':
-      return 'Filtered Queue · Drafts';
+      return 'Action Queue · Drafts';
     case 'ci-failing':
-      return 'Filtered Queue · Failing CI';
+      return 'Action Queue · Failing CI';
     default:
       return 'Action Queue';
   }

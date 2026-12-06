@@ -228,7 +228,7 @@ const bucketLabel = computed<string>(() => {
     case 'waiting':
       return 'Waiting on Others';
     case 'ci-failing':
-      return 'Failing CI';
+      return 'CI Health · Failing';
     case 'draft':
       return 'Drafts';
     default:

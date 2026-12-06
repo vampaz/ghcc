@@ -1464,7 +1464,7 @@ async function runBulkRerun(targets: PrView[]): Promise<void> {
   lastBulkRun.value = { kind: 'rerun', targetDraft: false };
   bulkCancelled = false;
   await runBulkAction({
-    actionLabel: 'Re-running failed CI',
+    actionLabel: 'Re-running CI',
     items: eligible,
     concurrency: 2,
     isCancelled: () => bulkCancelled,
@@ -1681,7 +1681,7 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
       commands.push({
         id: `active:rerun:${activePr.key}`,
         category: 'Active PR',
-        title: `Re-run failed CI on ${shortKey}`,
+        title: `Re-run CI on ${shortKey}`,
         subtitle: activePr.title,
         keywords: activePr.key,
         disabled: readOnly.value,

@@ -151,24 +151,11 @@
         <p v-if="isPrSnoozed(pr)" class="empty-note">
           {{ formatSnoozeBadge(pr.triage?.snoozeCondition, nowMs) }}
         </p>
-        <p v-if="mergeState.status === 'error'" class="sync-error-note" role="alert">
-          {{ mergeState.error }}
-        </p>
-        <p v-if="autoMergeState.status === 'error'" class="sync-error-note" role="alert">
-          {{ autoMergeState.error }}
-        </p>
-        <p v-if="draftState.status === 'error'" class="sync-error-note" role="alert">
-          {{ draftState.error }}
-        </p>
-        <p v-if="labelState.status === 'error'" class="sync-error-note" role="alert">
-          {{ labelState.error }}
-        </p>
-        <p v-if="triageState.status === 'error'" class="sync-error-note" role="alert">
-          {{ triageState.error }}
-        </p>
-        <p v-if="syncState.status === 'error'" class="sync-error-note" role="alert">
-          {{ syncState.error }}
-        </p>
+        <ErrorGroup
+          v-if="overviewErrors.length > 0"
+          class="sync-error-note"
+          :errors="overviewErrors"
+        />
       </div>
     </div>
 
@@ -359,7 +346,7 @@
                     <progress
                       v-if="isRerunAllPending"
                       class="loading-spinner"
-                      aria-label="Re-running failed checks"
+                      aria-label="Re-running CI"
                     ></progress>
                     <CarbonIcon
                       v-else
@@ -996,6 +983,7 @@
 import { computed, onUnmounted, ref, useId, watch } from 'vue';
 import CarbonIcon from '@/components/CarbonIcon.vue';
 import DraftToggle from '@/components/DraftToggle.vue';
+import ErrorGroup from '@/components/ErrorGroup.vue';
 import LabelPicker from '@/components/LabelPicker.vue';
 import MergeControl from '@/components/MergeControl.vue';
 import PrMarkdownBody from '@/components/PrMarkdownBody.vue';
@@ -1129,6 +1117,20 @@ const emit = defineEmits<{
   'select-pr': [pr: PrView];
   'select-pr-key': [prKey: string];
 }>();
+
+const overviewErrors = computed<Array<{ label: string; message: string }>>(() => {
+  const entries: Array<{ label: string; state: { status: string; error?: string } }> = [
+    { label: 'Merge', state: props.mergeState },
+    { label: 'Auto-merge', state: props.autoMergeState },
+    { label: 'Draft', state: props.draftState },
+    { label: 'Labels', state: props.labelState },
+    { label: 'Triage', state: props.triageState },
+    { label: 'Sync', state: props.syncState },
+  ];
+  return entries
+    .filter((entry) => entry.state.status === 'error' && Boolean(entry.state.error))
+    .map((entry) => ({ label: entry.label, message: entry.state.error ?? '' }));
+});
 
 const showSyncAction = computed<boolean>(
   () =>
@@ -1542,7 +1544,7 @@ const rerunAllButtonText = computed<string>(() => {
   if (isRerunAllQueued.value) {
     return 'Queued';
   }
-  return 'Re-run failed';
+  return 'Re-run CI';
 });
 
 const rerunAllAriaLabel = computed<string>(() => {
@@ -1588,7 +1590,7 @@ function jobRerunLabel(jobId: number): string {
   if (isJobQueued(jobId)) {
     return 'Queued';
   }
-  return 'Re-run';
+  return 'Re-run job';
 }
 
 function onRerunJobClick(jobId: number): void {

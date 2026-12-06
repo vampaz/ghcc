@@ -825,7 +825,7 @@ describe('DashboardApp', () => {
     expect(ciTile.text()).toContain('1 fail');
 
     await ciTile.trigger('click');
-    expect(wrapper.find('.bucket-chip').text()).toContain('Failing CI');
+    expect(wrapper.find('.bucket-chip').text()).toContain('CI Health · Failing');
     expect(wrapper.findAll('.action-queue .pr-card')).toHaveLength(1);
     expect(wrapper.find('.action-queue').text()).toContain('acme/core-api#101');
     expect(wrapper.find('.action-queue').text()).not.toContain('acme/core-api#199');
@@ -2125,7 +2125,7 @@ describe('DashboardApp', () => {
     await wrapper.find('[data-pr-key="acme/core-api#101"]').trigger('click');
     await flushPromises();
     const inspector = wrapper.find('.inspector-dialog');
-    expect(inspector.find('.checks-rerun-btn').text()).toContain('Re-run failed');
+    expect(inspector.find('.checks-rerun-btn').text()).toContain('Re-run CI');
     const perJobButtons = inspector.findAll('.check-rerun-btn');
     expect(perJobButtons).toHaveLength(1);
     expect(perJobButtons[0]!.attributes('aria-label')).toBe('Re-run unit-tests');
@@ -3862,6 +3862,66 @@ describe('DashboardApp', () => {
     expect(dialog.text()).toContain('v3.2.0');
     expect(dialog.text()).toContain('1 unshipped');
     expect(dialog.text()).toContain('Has migration');
+
+    wrapper.unmount();
+  });
+
+  it('caps card tags at four and summarises the rest in an overflow badge', async () => {
+    const snap = makeSnapshot();
+    snap.pullRequests[0] = {
+      ...snap.pullRequests[0]!,
+      sources: ['authored', 'review-requested'],
+      myAction: 'review',
+      unresolvedThreadCount: 3,
+      idleDays: 8,
+      overlaps: [
+        {
+          prKey: 'acme/web-app#202',
+          number: 202,
+          title: 'feat: dark theme tokens',
+          author: 'vampaz',
+          isDraft: false,
+          sharedFiles: ['src/auth.ts'],
+          sharedCount: 1,
+        },
+      ],
+      ci: { ...snap.pullRequests[0]!.ci, flakyChecks: ['e2e-suite'] },
+      mission: {
+        id: 'SEC-16',
+        label: 'SEC-16',
+        ticketKeys: ['SEC-16'],
+        peerCount: 1,
+        mergeOrder: 1,
+        mergeTotal: 2,
+      },
+    };
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/presets') {
+        return new Response(JSON.stringify({ presets: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify(snap), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: '"tag-cap-1"' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    const card = wrapper.find('.action-queue .pr-card');
+    const tags = card.findAll('.pr-tags > .tag');
+    expect(tags).toHaveLength(5);
+    expect(card.find('.pr-tags').text()).toContain('3 unresolved');
+    expect(card.find('.pr-tags').text()).toContain('1 overlap');
+    expect(card.find('.pr-tags').text()).toContain('flaky CI');
+    expect(card.find('.tag-overflow').text()).toMatch(/^\+\d+$/);
+    expect(card.find('.tag-overflow').attributes('title')).toContain('stale');
 
     wrapper.unmount();
   });
