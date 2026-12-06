@@ -15,8 +15,7 @@
     "test-results/**",
     "playwright-report/**",
     ".playwright-mcp/**",
-    "blob-report/**",
-    "PLAN.md"
+    "blob-report/**"
   ],
   "env": {
     "builtin": true,
