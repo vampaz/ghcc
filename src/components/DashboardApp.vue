@@ -108,7 +108,7 @@
           />
 
           <RecentChangesStrip
-            :events="recentChanges"
+            :events="visibleRecentChanges"
             @select-pr-key="onSelectPrByKey"
             @clear="clearRecentChanges"
           />
@@ -188,7 +188,7 @@
             :snoozed-count="snoozedPullRequests.length"
             :ready-count="readyPullRequests.length"
             :waiting-count="waitingPullRequests.length"
-            :total-open-count="allPullRequests.length"
+            :total-open-count="repoScopedPulls.length"
             :group-by-mission="groupByMission"
             :missions="missions"
             :sync-states="syncStates"
@@ -447,7 +447,7 @@
         </div>
 
         <span class="footer-summary mono-num">
-          {{ primaryQueuePulls.length }} shown · {{ allPullRequests.length }} open
+          {{ primaryQueuePulls.length }} shown · {{ repoScopedPulls.length }} open
         </span>
       </div>
     </footer>
@@ -502,6 +502,7 @@
     <ShipRadarDialog
       :open="shipRadarOpen"
       :radar-state="shipRadarState"
+      :repo-selection="repoSelection"
       :now-ms="nowMs"
       @close="closeShipRadar"
       @refresh="loadShipRadar(true)"
@@ -543,6 +544,7 @@ import { useTheme } from '@/composables/use-theme';
 import { type PushToastInput, useToastStack } from '@/composables/use-toast-stack';
 import {
   type BucketFilter,
+  matchesRepoSelection,
   toggleAllReposSelection,
   toggleRepoInSelection,
   useUrlState,
@@ -812,7 +814,10 @@ watch(snapshot, (next) => {
     const detected = diffSnapshots(previousDiffPulls, next.pullRequests, next.fetchedAt);
     if (detected.length > 0) {
       recentChanges.value = mergeRecentChanges(recentChanges.value, detected);
-      notifyEvents(detected, onSelectPrByKey);
+      notifyEvents(
+        detected.filter((event) => matchesRepoSelection(repoSelection.value, event.repository)),
+        onSelectPrByKey,
+      );
     }
   }
   previousDiffPulls = next.pullRequests;
@@ -859,12 +864,18 @@ function compactChangeLabel(kind: SnapshotChangeKind): string {
   }
 }
 
+const visibleRecentChanges = computed<SnapshotChangeEvent[]>(() =>
+  recentChanges.value.filter((event) =>
+    matchesRepoSelection(repoSelection.value, event.repository),
+  ),
+);
+
 const recentChangeByKey = computed<
   Record<string, { label: string; tone: 'ok' | 'amber' | 'red' | 'blue' | 'muted' }>
 >(() => {
   const map: Record<string, { label: string; tone: 'ok' | 'amber' | 'red' | 'blue' | 'muted' }> =
     {};
-  for (const evt of recentChanges.value) {
+  for (const evt of visibleRecentChanges.value) {
     if (!map[evt.prKey] && evt.kind !== 'closed') {
       map[evt.prKey] = { label: compactChangeLabel(evt.kind), tone: evt.tone };
     }
@@ -896,7 +907,9 @@ const zenOpen = ref<boolean>(false);
 const zenIndex = ref<number>(0);
 const zenQueue = computed<PrView[]>(
   () =>
-    snapshot.value?.pullRequests.filter((pr) => pr.bucket === 'needs-me' && !isPrSnoozed(pr)) ?? [],
+    snapshot.value?.pullRequests.filter(
+      (pr) => matchesRepo(pr) && pr.bucket === 'needs-me' && !isPrSnoozed(pr),
+    ) ?? [],
 );
 const zenPr = computed<PrView | null>(() => zenQueue.value[zenIndex.value] ?? null);
 
@@ -1252,17 +1265,53 @@ const bulkBarRef = ref<InstanceType<typeof BulkActionBar> | null>(null);
 const isDesktop = ref<boolean>(true);
 
 const allPullRequests = computed<PrView[]>(() => snapshot.value?.pullRequests ?? []);
+const repoScopedPulls = computed<PrView[]>(() => allPullRequests.value.filter(matchesRepo));
 const needsAttentionBadgeCount = computed<number>(
-  () => allPullRequests.value.filter((pr) => pr.bucket === 'needs-me' && !isPrSnoozed(pr)).length,
+  () => repoScopedPulls.value.filter((pr) => pr.bucket === 'needs-me' && !isPrSnoozed(pr)).length,
 );
 useAppBadge(needsAttentionBadgeCount);
-const ciOutages = computed<CiOutageAlert[]>(() => snapshot.value?.ciOutages ?? []);
+const ciOutages = computed<CiOutageAlert[]>(() =>
+  (snapshot.value?.ciOutages ?? []).filter((outage) =>
+    matchesRepoSelection(repoSelection.value, outage.repository),
+  ),
+);
 const flakyChecks = computed<FlakyCheckSummary[]>(() => snapshot.value?.flakyChecks ?? []);
-const missions = computed<SnapshotMission[]>(() => snapshot.value?.missions ?? []);
+const missions = computed<SnapshotMission[]>(() => {
+  const all = snapshot.value?.missions ?? [];
+  if (repoSelection.value.mode === 'all') {
+    return all;
+  }
+  const byKey = new Map(repoScopedPulls.value.map((pr) => [pr.key, pr]));
+  const scoped: SnapshotMission[] = [];
+  for (const mission of all) {
+    const prKeys = mission.prKeys.filter((key) => byKey.has(key));
+    if (prKeys.length === 0) {
+      continue;
+    }
+    const pulls = prKeys.map((key) => byKey.get(key)!);
+    const repositories = Array.from(new Set(pulls.map((pr) => pr.repository))).sort();
+    scoped.push({
+      ...mission,
+      prKeys,
+      repositories,
+      readyCount: pulls.filter((pr) => pr.bucket === 'ready').length,
+      totalCount: pulls.length,
+      hasCrossRepo: repositories.length > 1,
+    });
+  }
+  return scoped;
+});
 
-watch([selectedPrKey, allPullRequests], ([key]) => {
+watch([selectedPrKey, repoScopedPulls], ([key]) => {
   if (!key) {
     if (inspector.value.status !== 'closed') {
+      closeInspector();
+    }
+    return;
+  }
+  const pr = repoScopedPulls.value.find((candidate) => candidate.key === key);
+  if (!pr) {
+    if (inspector.value.key === key) {
       closeInspector();
     }
     return;
@@ -1270,14 +1319,11 @@ watch([selectedPrKey, allPullRequests], ([key]) => {
   if (inspector.value.key === key) {
     return;
   }
-  const pr = allPullRequests.value.find((candidate) => candidate.key === key);
-  if (pr) {
-    void openInspector(pr);
-  }
+  void openInspector(pr);
 });
 
-watch([bulkKeys, allPullRequests], ([keys]) => {
-  const available = new Set(allPullRequests.value.map((pr) => pr.key));
+watch([bulkKeys, repoScopedPulls], ([keys]) => {
+  const available = new Set(repoScopedPulls.value.map((pr) => pr.key));
   const wanted = keys.filter((key) => available.has(key));
   if (
     wanted.length === checkedKeys.value.size &&
@@ -1296,7 +1342,7 @@ function missionSiblingsFor(pr: PrView | null): PrView[] {
   if (!mission) {
     return [];
   }
-  const byKey = new Map(allPullRequests.value.map((p) => [p.key, p]));
+  const byKey = new Map(repoScopedPulls.value.map((p) => [p.key, p]));
   return mission.prKeys.map((key) => byKey.get(key)).filter((p): p is PrView => Boolean(p));
 }
 
@@ -1304,7 +1350,7 @@ function mergeDependencyWarningsFor(pr: PrView | null): string[] {
   if (!pr?.mission) {
     return [];
   }
-  const byKey = new Map(allPullRequests.value.map((p) => [p.key, p]));
+  const byKey = new Map(repoScopedPulls.value.map((p) => [p.key, p]));
   const warnings: string[] = [];
   if (pr.mission.stackParentKey) {
     const parent = byKey.get(pr.mission.stackParentKey);
@@ -1382,13 +1428,7 @@ function matchesOwnership(pr: PrView): boolean {
 }
 
 function matchesRepo(pr: PrView): boolean {
-  if (repoSelection.value.mode === 'none') {
-    return false;
-  }
-  if (repoSelection.value.mode === 'subset' && !repoSelection.value.repos.includes(pr.repository)) {
-    return false;
-  }
-  return true;
+  return matchesRepoSelection(repoSelection.value, pr.repository);
 }
 
 function matchesSearch(pr: PrView): boolean {
@@ -1485,7 +1525,7 @@ const primaryQueuePulls = computed<PrView[]>(() => {
   return staleOnly.value ? result.filter((pr) => pr.idleDays > 3) : result;
 });
 
-watch(allPullRequests, (nextPulls) => {
+watch(repoScopedPulls, (nextPulls) => {
   if (checkedKeys.value.size === 0) {
     return;
   }
@@ -1502,7 +1542,7 @@ watch(allPullRequests, (nextPulls) => {
 });
 
 const selectedBulkPulls = computed<PrView[]>(() =>
-  allPullRequests.value.filter((pr) => checkedKeys.value.has(pr.key)),
+  repoScopedPulls.value.filter((pr) => checkedKeys.value.has(pr.key)),
 );
 
 const hasBulkBar = computed<boolean>(
@@ -1647,7 +1687,7 @@ function retryBulkFailures(): void {
     return;
   }
   const failedKeys = new Set(bulkState.value.failed.map((failure) => failure.key));
-  const failedPulls = (snapshot.value?.pullRequests ?? []).filter((pr) => failedKeys.has(pr.key));
+  const failedPulls = repoScopedPulls.value.filter((pr) => failedKeys.has(pr.key));
   if (failedPulls.length === 0) {
     return;
   }
@@ -1937,7 +1977,7 @@ const focusedOrSelectedPr = computed<PrView | null>(() => {
   if (!activeKey.value) {
     return null;
   }
-  return allPullRequests.value.find((p) => p.key === activeKey.value) ?? null;
+  return repoScopedPulls.value.find((p) => p.key === activeKey.value) ?? null;
 });
 
 const paletteCommands = computed<PaletteCommand[]>(() => {
@@ -2192,7 +2232,7 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
     },
   );
 
-  for (const pr of allPullRequests.value) {
+  for (const pr of repoScopedPulls.value) {
     commands.push({
       id: `pr:${pr.key}`,
       category: 'Pull Requests',
@@ -2212,7 +2252,7 @@ const selectedPr = computed<PrView | null>(() => {
   if (!inspector.value.key) {
     return null;
   }
-  return allPullRequests.value.find((p) => p.key === inspector.value.key) ?? null;
+  return repoScopedPulls.value.find((p) => p.key === inspector.value.key) ?? null;
 });
 
 function onSelectBucket(next: BucketFilter): void {
@@ -2230,7 +2270,7 @@ function onSelectPr(pr: PrView): void {
 }
 
 function onSelectPrByKey(prKey: string): void {
-  const found = allPullRequests.value.find((p) => p.key === prKey);
+  const found = repoScopedPulls.value.find((p) => p.key === prKey);
   if (found) {
     onSelectPr(found);
   }
@@ -2406,7 +2446,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
       return;
     }
     const key = focusedOrVisibleKey();
-    const targetPr = key ? allPullRequests.value.find((pr) => pr.key === key) : null;
+    const targetPr = key ? repoScopedPulls.value.find((pr) => pr.key === key) : null;
     if (targetPr) {
       event.preventDefault();
       onSelectPr(targetPr);
@@ -2450,7 +2490,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 
   if (event.key === 'o') {
     const key = focusedOrVisibleKey();
-    const targetPr = key ? allPullRequests.value.find((p) => p.key === key) : null;
+    const targetPr = key ? repoScopedPulls.value.find((p) => p.key === key) : null;
     if (targetPr) {
       event.preventDefault();
       window.open(targetPr.url, '_blank', 'noopener,noreferrer');
@@ -2460,7 +2500,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 
   if (event.key === 'p' || event.key === 'z' || event.key === 'x') {
     const key = focusedOrVisibleKey();
-    const targetPr = key ? allPullRequests.value.find((p) => p.key === key) : null;
+    const targetPr = key ? repoScopedPulls.value.find((p) => p.key === key) : null;
     if (!targetPr) {
       return;
     }

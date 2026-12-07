@@ -15,6 +15,7 @@ export interface SnapshotChangeEvent {
   id: string;
   kind: SnapshotChangeKind;
   prKey: string;
+  repository: string;
   title: string;
   summary: string;
   tone: 'ok' | 'amber' | 'red' | 'blue' | 'muted';
@@ -55,6 +56,7 @@ export function diffSnapshots(
           id: `${detectedAt}:${next.key}:review-requested`,
           kind: 'review-requested',
           prKey: next.key,
+          repository: next.repository,
           title: next.title,
           summary: `Review requested on ${next.key}`,
           tone: 'blue',
@@ -72,6 +74,7 @@ export function diffSnapshots(
         id: `${detectedAt}:${next.key}:ready`,
         kind: 'ready',
         prKey: next.key,
+        repository: next.repository,
         title: next.title,
         summary: `${next.key} is now ready to merge`,
         tone: 'ok',
@@ -85,6 +88,7 @@ export function diffSnapshots(
         id: `${detectedAt}:${next.key}:ci-green`,
         kind: 'ci-green',
         prKey: next.key,
+        repository: next.repository,
         title: next.title,
         summary: `CI passed on ${next.key}`,
         tone: 'ok',
@@ -96,6 +100,7 @@ export function diffSnapshots(
         id: `${detectedAt}:${next.key}:ci-red`,
         kind: 'ci-red',
         prKey: next.key,
+        repository: next.repository,
         title: next.title,
         summary: `CI failed on ${next.key}`,
         tone: 'red',
@@ -109,6 +114,7 @@ export function diffSnapshots(
         id: `${detectedAt}:${next.key}:approved`,
         kind: 'approved',
         prKey: next.key,
+        repository: next.repository,
         title: next.title,
         summary: `${next.key} was approved`,
         tone: 'ok',
@@ -123,6 +129,7 @@ export function diffSnapshots(
         id: `${detectedAt}:${next.key}:changes-requested`,
         kind: 'changes-requested',
         prKey: next.key,
+        repository: next.repository,
         title: next.title,
         summary: `Changes requested on ${next.key}`,
         tone: 'amber',
@@ -136,6 +143,7 @@ export function diffSnapshots(
         id: `${detectedAt}:${next.key}:conflicted`,
         kind: 'conflicted',
         prKey: next.key,
+        repository: next.repository,
         title: next.title,
         summary: `Merge conflict on ${next.key}`,
         tone: 'red',
@@ -149,6 +157,7 @@ export function diffSnapshots(
         id: `${detectedAt}:${next.key}:review-requested`,
         kind: 'review-requested',
         prKey: next.key,
+        repository: next.repository,
         title: next.title,
         summary: `Review requested on ${next.key}`,
         tone: 'blue',
@@ -164,6 +173,7 @@ export function diffSnapshots(
         id: `${detectedAt}:${prev.key}:closed`,
         kind: 'closed',
         prKey: prev.key,
+        repository: prev.repository,
         title: prev.title,
         summary: `${prev.key} merged or closed`,
         tone: 'muted',

@@ -102,6 +102,10 @@ describe('diffSnapshots', () => {
     expect(kindsByPr).toContain('acme/app#4:review-requested');
     expect(kindsByPr).toContain('acme/app#3:closed');
 
+    for (const event of events) {
+      expect(event.repository).toBe('acme/app');
+    }
+
     // Ready event suppresses duplicate notification on ci-green/approved for same PR
     const readyEvt = events.find((e) => e.prKey === 'acme/app#1' && e.kind === 'ready')!;
     const greenEvt = events.find((e) => e.prKey === 'acme/app#1' && e.kind === 'ci-green')!;
@@ -114,6 +118,7 @@ describe('diffSnapshots', () => {
       id: '1',
       kind: 'ready' as const,
       prKey: 'acme/app#1',
+      repository: 'acme/app',
       title: 'a',
       summary: 'a',
       tone: 'ok' as const,

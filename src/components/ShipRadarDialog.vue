@@ -42,7 +42,7 @@
         </div>
 
         <div
-          v-else-if="radarState.status === 'ready' && radarState.data.repositories.length === 0"
+          v-else-if="radarState.status === 'ready' && visibleRepositories.length === 0"
           class="radar-empty"
         >
           No active repositories found in the current snapshot.
@@ -50,7 +50,7 @@
 
         <div v-else-if="radarState.status === 'ready'" class="radar-repo-list">
           <section
-            v-for="repo in radarState.data.repositories"
+            v-for="repo in visibleRepositories"
             :key="repo.repository"
             class="radar-repo-card"
           >
@@ -123,19 +123,35 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import CarbonIcon from '@/components/CarbonIcon.vue';
+import {
+  ALL_REPOS_SELECTION,
+  matchesRepoSelection,
+  type RepoSelection,
+} from '@/composables/use-url-state';
 import { IDLE_SHIP_RADAR_STATE, type ShipRadarState } from '@/composables/use-dashboard-state';
 import { formatRelativeAge } from '@/utils/format';
 
 interface Props {
   open: boolean;
   radarState?: ShipRadarState;
+  repoSelection?: RepoSelection;
   nowMs: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   radarState: () => IDLE_SHIP_RADAR_STATE,
+  repoSelection: () => ALL_REPOS_SELECTION,
+});
+
+const visibleRepositories = computed(() => {
+  if (props.radarState.status !== 'ready') {
+    return [];
+  }
+  return props.radarState.data.repositories.filter((repo) =>
+    matchesRepoSelection(props.repoSelection, repo.repository),
+  );
 });
 
 const emit = defineEmits<{

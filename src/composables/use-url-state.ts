@@ -12,6 +12,16 @@ export type RepoSelection =
 export const ALL_REPOS_SELECTION: RepoSelection = { mode: 'all' };
 export const NO_REPOS_SELECTION: RepoSelection = { mode: 'none' };
 
+export function matchesRepoSelection(selection: RepoSelection, repository: string): boolean {
+  if (selection.mode === 'none') {
+    return false;
+  }
+  if (selection.mode === 'subset' && !selection.repos.includes(repository)) {
+    return false;
+  }
+  return true;
+}
+
 export interface DashboardFilters {
   view: ViewFilter;
   bucket: BucketFilter;

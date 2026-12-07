@@ -102,6 +102,95 @@ test('filters the queue with the repository dropdown and restores all repos', as
   await expect.poll(() => new URL(page.url()).searchParams.get('repos')).toBeNull();
 });
 
+test('scopes shared CI outages and what-just-changed events to selected repositories', async ({
+  page,
+}) => {
+  const outages = [
+    {
+      id: 'acme/core-api::unit-tests',
+      repository: 'acme/core-api',
+      checkName: 'unit-tests',
+      affectedCount: 3,
+      affectedPrKeys: ['acme/core-api#101', 'acme/core-api#105', 'acme/core-api#109'],
+      authors: ['ana', 'leo', 'vampaz'],
+      sampleUrl: 'https://github.com/acme/core-api/actions/1',
+    },
+    {
+      id: 'acme/web-app::e2e-suite',
+      repository: 'acme/web-app',
+      checkName: 'e2e-suite',
+      affectedCount: 3,
+      affectedPrKeys: ['acme/web-app#202', 'acme/web-app#203', 'acme/web-app#204'],
+      authors: ['ana', 'leo', 'vampaz'],
+      sampleUrl: null,
+    },
+  ];
+  const snap1 = makeSnapshot({ fetchedAt: '2026-11-29T10:00:00Z', ciOutages: outages });
+  const snap2 = makeSnapshot({
+    fetchedAt: '2026-11-29T10:01:00Z',
+    ciOutages: outages,
+    pullRequests: snap1.pullRequests.map((pr) =>
+      pr.key === 'acme/web-app#202'
+        ? {
+            ...pr,
+            bucket: 'needs-me' as const,
+            blockers: ['ci-failing' as const],
+            ci: {
+              state: 'failing' as const,
+              passing: 2,
+              failing: [{ name: 'e2e', url: 'https://github.com/acme/web-app/actions/2' }],
+              pending: 0,
+              hiddenCount: 0,
+            },
+          }
+        : pr,
+    ),
+  });
+
+  await page.route('**/api/presets', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ presets: [] }),
+    });
+  });
+  await page.route('**/api/snapshot', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { etag: '"e2e-scope-1"' },
+      body: JSON.stringify(snap1),
+    });
+  });
+  await page.route('**/api/refresh', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { etag: '"e2e-scope-2"' },
+      body: JSON.stringify(snap2),
+    });
+  });
+
+  await page.goto('/?repos=acme/core-api');
+
+  const outagesStrip = page.locator('.outage-strip');
+  await expect(outagesStrip).toContainText('acme/core-api');
+  await expect(outagesStrip).not.toContainText('acme/web-app');
+
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.locator('.recent-changes-strip')).toBeHidden();
+
+  // Selecting the repository surfaces its outage and its change
+  await page.locator('.repo-picker-trigger').click();
+  await page.locator('.repo-row', { hasText: 'web-app' }).locator('input[type="checkbox"]').check();
+  await page.keyboard.press('Escape');
+
+  await expect(outagesStrip).toContainText('acme/web-app');
+  await expect(page.locator('.recent-changes-strip')).toContainText(
+    'CI failed on acme/web-app#202',
+  );
+});
+
 test('restores the repository filter from the URL, collapses the rail in Team view, and scopes Escape', async ({
   page,
 }) => {

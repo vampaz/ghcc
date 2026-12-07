@@ -3452,6 +3452,26 @@ describe('DashboardApp', () => {
     expect(mergeDialog.text()).toContain('Dependency order notice');
     expect(mergeDialog.text()).toContain('acme/frontend#101');
 
+    await mergeDialog.find('.merge-cancel-btn').trigger('click');
+    await flushPromises();
+
+    // Unselecting acme/backend scopes the mission group and siblings to visible repositories
+    await wrapper.find('.repo-picker-trigger').trigger('click');
+    const backendRow = wrapper.findAll('.repo-row').find((row) => row.text().includes('backend'))!;
+    await backendRow.find('input[type="checkbox"]').setValue(false);
+    await flushPromises();
+
+    const scopedGroup = wrapper.find('.mission-group-card');
+    expect(scopedGroup.findAll('.pr-card')).toHaveLength(1);
+    expect(scopedGroup.text()).toContain('acme/frontend#101');
+    expect(scopedGroup.text()).not.toContain('acme/backend#202');
+    expect(scopedGroup.text()).toContain('1/1 ready');
+
+    await scopedGroup.find('.pr-card-trigger').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.inspector-dialog').text()).toContain('acme/frontend#101');
+    expect(wrapper.find('.mission-detail-section').exists()).toBe(false);
+
     wrapper.unmount();
   });
 
@@ -3509,6 +3529,99 @@ describe('DashboardApp', () => {
     const mergeDialog = wrapper.find('.merge-confirm-dialog');
     expect(mergeDialog.text()).toContain('File overlaps');
     expect(mergeDialog.text()).toContain('src/auth.ts');
+
+    wrapper.unmount();
+  });
+
+  it('scopes recent changes, CI outages, and commands to selected repositories', async () => {
+    const outages = [
+      {
+        id: 'acme/core-api::unit-tests',
+        repository: 'acme/core-api',
+        checkName: 'unit-tests',
+        affectedCount: 3,
+        affectedPrKeys: ['acme/core-api#101', 'acme/core-api#105', 'acme/core-api#109'],
+        authors: ['ana', 'leo', 'vampaz'],
+        sampleUrl: 'https://github.com/acme/core-api/actions/1',
+      },
+      {
+        id: 'acme/web-app::e2e-suite',
+        repository: 'acme/web-app',
+        checkName: 'e2e-suite',
+        affectedCount: 3,
+        affectedPrKeys: ['acme/web-app#202', 'acme/web-app#203', 'acme/web-app#204'],
+        authors: ['ana', 'leo', 'vampaz'],
+        sampleUrl: null,
+      },
+    ];
+    const snap1 = makeSnapshot({ fetchedAt: '2026-11-29T10:00:00Z', ciOutages: outages });
+    const snap2 = makeSnapshot({
+      fetchedAt: '2026-11-29T10:01:00Z',
+      ciOutages: outages,
+      pullRequests: snap1.pullRequests.map((pr) =>
+        pr.key === 'acme/web-app#202'
+          ? {
+              ...pr,
+              bucket: 'needs-me' as const,
+              blockers: ['ci-failing' as const],
+              ci: {
+                state: 'failing' as const,
+                passing: 2,
+                failing: [{ name: 'e2e', url: 'https://github.com/acme/web-app/actions/2' }],
+                pending: 0,
+                hiddenCount: 0,
+              },
+            }
+          : pr,
+      ),
+    });
+
+    let call = 0;
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/presets') {
+        return new Response(JSON.stringify({ presets: [] }), { status: 200 });
+      }
+      if (url === '/api/refresh') {
+        return new Response(JSON.stringify(snap2), {
+          status: 200,
+          headers: { 'content-type': 'application/json', etag: '"scope-2"' },
+        });
+      }
+      call++;
+      return new Response(JSON.stringify(call === 1 ? snap1 : snap2), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: `"scope-${call}"` },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+
+    const outageStrip = wrapper.find('.outage-strip');
+    expect(outageStrip.text()).toContain('acme/core-api');
+    expect(outageStrip.text()).toContain('acme/web-app');
+
+    await wrapper.find('.refresh-btn').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.recent-changes-strip').text()).toContain('CI failed on acme/web-app#202');
+
+    // Unchecking acme/web-app hides its outage and its recent change everywhere
+    await wrapper.find('.repo-picker-trigger').trigger('click');
+    const webAppRow = wrapper.findAll('.repo-row').find((row) => row.text().includes('web-app'))!;
+    await webAppRow.find('input[type="checkbox"]').setValue(false);
+    await flushPromises();
+
+    expect(wrapper.find('.outage-strip').text()).toContain('acme/core-api');
+    expect(wrapper.find('.outage-strip').text()).not.toContain('acme/web-app');
+    expect(wrapper.find('.recent-changes-strip').exists()).toBe(false);
+
+    await wrapper.find('.palette-trigger-btn').trigger('click');
+    await flushPromises();
+    const palette = wrapper.find('.command-palette-dialog');
+    expect(palette.text()).toContain('core-api#101');
+    expect(palette.text()).not.toContain('web-app#202');
 
     wrapper.unmount();
   });
@@ -3838,6 +3951,15 @@ describe('DashboardApp', () => {
                 riskCount: 1,
                 mode: 'since-release',
               },
+              {
+                repository: 'acme/web-app',
+                defaultBranch: 'main',
+                latestShip: null,
+                unshippedPulls: [],
+                unshippedCount: 0,
+                riskCount: 0,
+                mode: 'window',
+              },
             ],
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
@@ -3853,6 +3975,12 @@ describe('DashboardApp', () => {
     const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
     await flushPromises();
 
+    // Unselecting acme/web-app hides its release card from the radar
+    await wrapper.find('.repo-picker-trigger').trigger('click');
+    const webAppRow = wrapper.findAll('.repo-row').find((row) => row.text().includes('web-app'))!;
+    await webAppRow.find('input[type="checkbox"]').setValue(false);
+    await flushPromises();
+
     await wrapper.find('.ship-radar-btn').trigger('click');
     await flushPromises();
 
@@ -3862,6 +3990,7 @@ describe('DashboardApp', () => {
     expect(dialog.text()).toContain('v3.2.0');
     expect(dialog.text()).toContain('1 unshipped');
     expect(dialog.text()).toContain('Has migration');
+    expect(dialog.text()).not.toContain('acme/web-app');
 
     wrapper.unmount();
   });
