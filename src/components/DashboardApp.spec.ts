@@ -260,8 +260,20 @@ describe('DashboardApp', () => {
     await wrapper.find('.shortcuts-trigger-btn').trigger('click');
     expect(wrapper.find('.shortcuts-trigger-btn').attributes('aria-expanded')).toBe('false');
 
-    // Click READY KPI tile -> filters action queue to ready PR with human-readable chip and hides WaitingPanel
+    // KPI strip separates CI-running waits from review and other waits
     const kpiTiles = wrapper.findAll('.kpi-tile');
+    expect(kpiTiles.map((tile) => tile.find('.kpi-label').text())).toEqual([
+      'Needs You',
+      'Ready to Merge',
+      'Waiting on CI',
+      'Waiting on Others',
+      'CI Health',
+    ]);
+    // Worker #303 is waiting with passing CI, so it belongs to Waiting on Others.
+    expect(kpiTiles[2]!.find('.kpi-value').text()).toBe('0');
+    expect(kpiTiles[3]!.find('.kpi-value').text()).toBe('1');
+
+    // Click READY KPI tile -> filters action queue to ready PR with human-readable chip and hides WaitingPanel
     await kpiTiles[1]!.trigger('click');
     expect(wrapper.findAll('.action-queue .pr-card')).toHaveLength(1);
     expect(wrapper.find('.action-queue').text()).toContain('acme/web-app#202');
@@ -275,7 +287,7 @@ describe('DashboardApp', () => {
     expect(wrapper.find('#waiting-heading').exists()).toBe(true);
 
     // Click WAITING KPI tile -> hides right-rail WaitingPanel to avoid duplication
-    await kpiTiles[2]!.trigger('click');
+    await kpiTiles[3]!.trigger('click');
     expect(wrapper.findAll('.action-queue .pr-card')).toHaveLength(1);
     expect(wrapper.find('.action-queue .tag[data-tone="stale"]').text()).toBe('stale');
     expect(wrapper.find('#waiting-heading').exists()).toBe(false);
@@ -582,9 +594,65 @@ describe('DashboardApp', () => {
     const wrapper = mountWithDeps(DashboardApp);
     await flushPromises();
 
-    const waitingTile = wrapper.findAll('.kpi-tile')[2]!;
+    const waitingTile = wrapper.findAll('.kpi-tile')[3]!;
     expect(waitingTile.text()).toContain('oldest 2h');
     expect(waitingTile.text()).not.toContain('oldest 0d');
+
+    wrapper.unmount();
+  });
+
+  it('splits approved CI-pending waits from review waits in the KPI strip and rail', async () => {
+    const pendingCiPr = makePrView({
+      key: 'acme/core-api#601',
+      number: 601,
+      title: 'feat: pending checks',
+      bucket: 'waiting',
+      myAction: 'none',
+      blockers: ['ci-pending'],
+      ci: { state: 'pending', passing: 3, failing: [], pending: 2, hiddenCount: 0 },
+      review: { decision: 'approved', approvals: ['ana'], changesRequested: [], pending: [] },
+      merge: { state: 'blocked', source: 'fresh' },
+      blockerSummary: 'CI 2 pending · blocked by branch rule · Approved ✓',
+    });
+    const reviewWaitPr = makePrView({
+      key: 'acme/core-api#602',
+      number: 602,
+      title: 'feat: awaiting review',
+      bucket: 'waiting',
+      myAction: 'ping',
+      blockers: ['review-required'],
+      ci: { state: 'passing', passing: 4, failing: [], pending: 0, hiddenCount: 0 },
+      review: { decision: 'required', approvals: [], changesRequested: [], pending: ['ana'] },
+      merge: { state: 'blocked', source: 'fresh' },
+      blockerSummary: 'CI passing ✓ · blocked by review',
+    });
+    const snap = makeSnapshot({
+      pullRequests: [pendingCiPr, reviewWaitPr],
+      counts: { needsMe: 0, ready: 0, waiting: 2, draft: 0 },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(snap), { status: 200 })),
+    );
+
+    const wrapper = mountWithDeps(DashboardApp);
+    await flushPromises();
+
+    const tiles = wrapper.findAll('.kpi-tile');
+    expect(tiles[2]!.find('.kpi-label').text()).toBe('Waiting on CI');
+    expect(tiles[2]!.find('.kpi-value').text()).toBe('1');
+    expect(tiles[3]!.find('.kpi-label').text()).toBe('Waiting on Others');
+    expect(tiles[3]!.find('.kpi-value').text()).toBe('1');
+
+    const railSections = wrapper.findAll('.context-rail > section');
+    expect(railSections[1]!.find('h2').text()).toBe('Waiting on CI');
+    expect(railSections[1]!.findAll('.waiting-item')).toHaveLength(1);
+    expect(railSections[1]!.text()).toContain('core-api#601');
+    expect(railSections[1]!.text()).not.toContain('core-api#602');
+    expect(railSections[2]!.find('h2').text()).toBe('Waiting on Others');
+    expect(railSections[2]!.findAll('.waiting-item')).toHaveLength(1);
+    expect(railSections[2]!.text()).toContain('core-api#602');
+    expect(railSections[2]!.text()).not.toContain('core-api#601');
 
     wrapper.unmount();
   });
@@ -821,7 +889,7 @@ describe('DashboardApp', () => {
     await flushPromises();
 
     // CI Health excludes draftFailing -> only 1 failing active PR (#101)
-    const ciTile = wrapper.findAll('.kpi-tile')[3]!;
+    const ciTile = wrapper.findAll('.kpi-tile')[4]!;
     expect(ciTile.text()).toContain('1 fail');
 
     await ciTile.trigger('click');
@@ -1947,11 +2015,12 @@ describe('DashboardApp', () => {
     expect(wrapper.find('.action-queue').text()).toContain('#510');
     await readyTile.trigger('click');
 
-    // Ready to Merge section appears before Waiting on Others inside .context-rail
+    // Ready to Merge appears before the split waiting sections inside .context-rail
     const railSections = wrapper.findAll('.context-rail > section');
-    expect(railSections.length).toBeGreaterThanOrEqual(2);
+    expect(railSections.length).toBeGreaterThanOrEqual(3);
     expect(railSections[0]!.find('h2').text()).toBe('Ready to Merge');
-    expect(railSections[1]!.find('h2').text()).toBe('Waiting on Others');
+    expect(railSections[1]!.find('h2').text()).toBe('Waiting on CI');
+    expect(railSections[2]!.find('h2').text()).toBe('Waiting on Others');
 
     // Includes both authored ready (#202) and teammate ready (#510), excludes failing (#101), waiting (#303), draft (#404), and teammate blocked (#511)
     const readyItems = wrapper.findAll('.ready-item');

@@ -238,7 +238,24 @@
 
             <WaitingPanel
               class="rail-ready-waiting"
-              :pull-requests="waitingPullRequests"
+              heading-id="waiting-ci-heading"
+              title="Waiting on CI"
+              empty-text="No pull requests waiting on CI."
+              :pull-requests="waitingCiPullRequests"
+              :selected-key="activeKey"
+              :now-ms="nowMs"
+              :read-only="readOnly"
+              :sync-states="syncStates"
+              :draft-states="draftStates"
+              @select="onSelectPr"
+              @sync="syncPullRequest"
+              @toggle-draft="onToggleDraft"
+            >
+            </WaitingPanel>
+
+            <WaitingPanel
+              class="rail-ready-waiting"
+              :pull-requests="waitingOtherPullRequests"
               :selected-key="activeKey"
               :now-ms="nowMs"
               :read-only="readOnly"
@@ -584,6 +601,7 @@ import {
 } from '@/utils/snapshot-diff';
 import { UNDO_TOAST_DURATION_MS } from '@/utils/toast-stack';
 import { isPrPinned, isPrSnoozed } from '@/utils/triage';
+import { isWaitingOnCi } from '@/utils/waiting';
 
 type MergeConfirmState =
   | { status: 'closed' }
@@ -1946,6 +1964,14 @@ const waitingPullRequests = computed<PrView[]>(() =>
       pr.sources.includes('authored') &&
       (snoozed.value || !isPrSnoozed(pr)),
   ),
+);
+
+const waitingCiPullRequests = computed<PrView[]>(() =>
+  waitingPullRequests.value.filter(isWaitingOnCi),
+);
+
+const waitingOtherPullRequests = computed<PrView[]>(() =>
+  waitingPullRequests.value.filter((pr) => !isWaitingOnCi(pr)),
 );
 
 const draftPullRequests = computed<PrView[]>(() =>

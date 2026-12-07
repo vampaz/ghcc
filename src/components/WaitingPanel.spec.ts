@@ -42,6 +42,23 @@ function makeWaitingPr(overrides: Partial<PrView> = {}): PrView {
 const NOW_MS = Date.parse('2026-11-24T12:00:00.000Z');
 
 describe('WaitingPanel', () => {
+  it('renders a custom group title, heading id, and empty copy', () => {
+    const wrapper = mountWithDeps(WaitingPanel, {
+      props: {
+        pullRequests: [],
+        selectedKey: null,
+        nowMs: NOW_MS,
+        title: 'Waiting on CI',
+        headingId: 'waiting-ci-heading',
+        emptyText: 'No pull requests waiting on CI.',
+      },
+    });
+
+    expect(wrapper.find('#waiting-ci-heading').text()).toBe('Waiting on CI');
+    expect(wrapper.find('.rail-empty').text()).toBe('No pull requests waiting on CI.');
+    wrapper.unmount();
+  });
+
   it('renders waiting PRs with a sync button for behind-base PRs', () => {
     const wrapper = mountWithDeps(WaitingPanel, {
       props: {

@@ -42,14 +42,31 @@
       class="kpi-tile"
       :class="{ active: activeBucket === 'waiting' }"
       :aria-pressed="activeBucket === 'waiting'"
-      :title="`Waiting on Others: ${waitingCount} (${waitingCount > 0 ? `oldest ${oldestWaitingLabel}` : 'none waiting'})`"
+      :title="`Waiting on CI: ${waitingCiCount} (${waitingCiCount > 0 ? `oldest ${oldestWaitingCiLabel}` : 'none waiting'})`"
+      @click="$emit('selectBucket', activeBucket === 'waiting' ? '' : 'waiting')"
+    >
+      <span class="kpi-label">Waiting on CI</span>
+      <span class="kpi-main">
+        <span class="kpi-value mono-num">{{ waitingCiCount }}</span>
+        <span class="kpi-sub tabular">
+          {{ waitingCiCount > 0 ? `oldest ${oldestWaitingCiLabel}` : 'none waiting' }}
+        </span>
+      </span>
+    </button>
+
+    <button
+      type="button"
+      class="kpi-tile"
+      :class="{ active: activeBucket === 'waiting' }"
+      :aria-pressed="activeBucket === 'waiting'"
+      :title="`Waiting on Others: ${waitingOtherCount} (${waitingOtherCount > 0 ? `oldest ${oldestWaitingOtherLabel}` : 'none waiting'})`"
       @click="$emit('selectBucket', activeBucket === 'waiting' ? '' : 'waiting')"
     >
       <span class="kpi-label">Waiting on Others</span>
       <span class="kpi-main">
-        <span class="kpi-value mono-num">{{ waitingCount }}</span>
+        <span class="kpi-value mono-num">{{ waitingOtherCount }}</span>
         <span class="kpi-sub tabular">
-          {{ waitingCount > 0 ? `oldest ${oldestWaitingLabel}` : 'none waiting' }}
+          {{ waitingOtherCount > 0 ? `oldest ${oldestWaitingOtherLabel}` : 'none waiting' }}
         </span>
       </span>
     </button>
@@ -88,6 +105,7 @@ import type { BucketFilter } from '@/composables/use-url-state';
 import type { PrView } from '@/types/pr';
 import { formatIdleCompact } from '@/utils/format';
 import { isPrReadyToMerge } from '@/utils/ready-to-merge';
+import { isWaitingOnCi } from '@/utils/waiting';
 
 interface Props {
   pullRequests: PrView[];
@@ -154,12 +172,17 @@ const waitingPrs = computed<PrView[]>(() =>
   ),
 );
 
-const waitingCount = computed<number>(() => waitingPrs.value.length);
+const waitingCiPrs = computed<PrView[]>(() => waitingPrs.value.filter(isWaitingOnCi));
+const waitingOtherPrs = computed<PrView[]>(() =>
+  waitingPrs.value.filter((pr) => !isWaitingOnCi(pr)),
+);
+const waitingCiCount = computed<number>(() => waitingCiPrs.value.length);
+const waitingOtherCount = computed<number>(() => waitingOtherPrs.value.length);
 
-const oldestWaitingLabel = computed<string>(() => {
+function oldestIdleLabel(prs: PrView[]): string {
   let oldest: PrView | null = null;
   let oldestCommitTs = Infinity;
-  for (const pr of waitingPrs.value) {
+  for (const pr of prs) {
     const ts = Date.parse(pr.lastCommittedAt);
     const effectiveTs = Number.isFinite(ts) ? ts : props.nowMs - pr.idleDays * 24 * 60 * 60 * 1000;
     if (!oldest || effectiveTs < oldestCommitTs) {
@@ -174,7 +197,10 @@ const oldestWaitingLabel = computed<string>(() => {
     / idle$/,
     '',
   );
-});
+}
+
+const oldestWaitingCiLabel = computed<string>(() => oldestIdleLabel(waitingCiPrs.value));
+const oldestWaitingOtherLabel = computed<string>(() => oldestIdleLabel(waitingOtherPrs.value));
 
 const ciStats = computed(() => {
   const withCi = props.pullRequests.filter((pr) => pr.ci.state !== 'none');
@@ -204,7 +230,7 @@ const ciStats = computed(() => {
 <style scoped>
 .kpi-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.75rem;
 }
 

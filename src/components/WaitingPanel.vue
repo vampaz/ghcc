@@ -2,13 +2,11 @@
   <section
     class="rail-card"
     :class="{ 'is-empty': pullRequests.length === 0 }"
-    aria-labelledby="waiting-heading"
+    :aria-labelledby="headingId"
   >
     <div class="rail-head">
-      <h2 id="waiting-heading" class="rail-title">Waiting on Others</h2>
-      <p v-if="pullRequests.length === 0" class="rail-empty">
-        No pull requests waiting on reviewers or CI.
-      </p>
+      <h2 :id="headingId" class="rail-title">{{ title }}</h2>
+      <p v-if="pullRequests.length === 0" class="rail-empty">{{ emptyText }}</p>
       <span class="rail-count mono-num">{{ pullRequests.length }}</span>
     </div>
 
@@ -114,12 +112,18 @@ interface Props {
   pullRequests: PrView[];
   selectedKey: string | null;
   nowMs: number;
+  title?: string;
+  headingId?: string;
+  emptyText?: string;
   readOnly?: boolean;
   syncStates?: Record<string, PrSyncState>;
   draftStates?: Record<string, PrDraftState>;
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  title: 'Waiting on Others',
+  headingId: 'waiting-heading',
+  emptyText: 'No pull requests waiting on reviewers.',
   syncStates: () => ({}),
   draftStates: () => ({}),
   readOnly: false,

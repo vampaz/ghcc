@@ -479,7 +479,7 @@ const headingLabel = computed<string>(() => {
     case 'ready':
       return 'Action Queue · Ready to Merge';
     case 'waiting':
-      return 'Action Queue · Waiting on Others';
+      return 'Action Queue · Waiting';
     case 'draft':
       return 'Action Queue · Drafts';
     case 'ci-failing':
