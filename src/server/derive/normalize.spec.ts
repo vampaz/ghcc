@@ -8,6 +8,7 @@ import {
   isActivePullRequest,
   mergeRawPullRequests,
   normalizePullRequests,
+  sortPullRequests,
 } from '@/server/derive/normalize';
 import {
   FIXTURE_NOW_MS,
@@ -30,6 +31,43 @@ import {
   makeBaseRawPr,
 } from '@/server/derive/__fixtures__/pull-requests';
 import { StateStore } from '@/server/state-store';
+import type { PrView } from '@/types/pr';
+
+function makeSortablePr(overrides: Partial<PrView> = {}): PrView {
+  return {
+    key: 'acme/app#1',
+    owner: 'acme',
+    repo: 'app',
+    repository: 'acme/app',
+    number: 1,
+    title: 'feat: test',
+    url: 'https://github.com/acme/app/pull/1',
+    author: 'vampaz',
+    baseRefName: 'main',
+    headRefName: 'feat/1',
+    headRefOid: 'oid-1',
+    isDraft: false,
+    labels: [],
+    sources: ['authored'],
+    bucket: 'needs-me',
+    myAction: 'none',
+    blockers: [],
+    ci: { state: 'pending', passing: 0, failing: [], pending: 1, hiddenCount: 0 },
+    review: { decision: 'required', approvals: [], changesRequested: [], pending: [] },
+    merge: { state: 'clean', source: 'fresh' },
+    autoMerge: false,
+    autoMergeMethod: null,
+    mergeQueue: null,
+    size: { additions: 1, deletions: 1, files: 1 },
+    createdAt: '2026-11-01T00:00:00Z',
+    updatedAt: '2026-11-01T00:00:00Z',
+    lastCommittedAt: '2026-11-01T00:00:00Z',
+    ageDays: 7,
+    idleDays: 0,
+    blockerSummary: '',
+    ...overrides,
+  };
+}
 
 describe('derive/normalize fixtures', () => {
   const dirs: string[] = [];
@@ -57,6 +95,97 @@ describe('derive/normalize fixtures', () => {
     expect(merged).toHaveLength(2);
     expect(merged[0]!.sources).toEqual(['authored', 'review-requested']);
     expect(merged[1]!.sources).toEqual(['review-requested']);
+  });
+
+  it('keeps bucket and urgency order while sorting needs-you ties newest first', () => {
+    const sorted = sortPullRequests([
+      makeSortablePr({
+        key: 'acme/app#old-tie',
+        idleDays: 8,
+        updatedAt: '2026-11-01T09:00:00Z',
+      }),
+      makeSortablePr({
+        key: 'acme/app#new-tie',
+        idleDays: 2,
+        updatedAt: '2026-11-05T09:00:00Z',
+      }),
+      makeSortablePr({
+        key: 'acme/app#failing',
+        idleDays: 9,
+        updatedAt: '2026-11-01T08:00:00Z',
+        ci: {
+          state: 'failing',
+          passing: 0,
+          failing: [{ name: 'ci', url: '' }],
+          pending: 0,
+          hiddenCount: 0,
+        },
+      }),
+      makeSortablePr({ key: 'acme/app#ready', bucket: 'ready', idleDays: 12 }),
+      makeSortablePr({ key: 'acme/app#waiting', bucket: 'waiting', idleDays: 12 }),
+      makeSortablePr({ key: 'acme/app#draft', bucket: 'draft', isDraft: true, idleDays: 12 }),
+    ]);
+
+    // Urgency still wins over recency, then ties break newest first.
+    expect(sorted.map((pr) => pr.key)).toEqual([
+      'acme/app#failing',
+      'acme/app#new-tie',
+      'acme/app#old-tie',
+      'acme/app#ready',
+      'acme/app#waiting',
+      'acme/app#draft',
+    ]);
+  });
+
+  it('breaks equal-idle needs-you and authored waiting ties by most recent update', () => {
+    const tied = sortPullRequests([
+      makeSortablePr({
+        key: 'acme/app#early',
+        idleDays: 0,
+        updatedAt: '2026-11-01T09:00:00Z',
+      }),
+      makeSortablePr({
+        key: 'acme/app#late',
+        idleDays: 0,
+        updatedAt: '2026-11-02T09:00:00Z',
+      }),
+    ]);
+    expect(tied.map((pr) => pr.key)).toEqual(['acme/app#late', 'acme/app#early']);
+
+    const waiting = sortPullRequests([
+      makeSortablePr({
+        key: 'acme/app#mine-old',
+        bucket: 'waiting',
+        sources: ['authored'],
+        idleDays: 6,
+      }),
+      makeSortablePr({
+        key: 'acme/app#mine-new',
+        bucket: 'waiting',
+        sources: ['authored'],
+        idleDays: 1,
+      }),
+      makeSortablePr({
+        key: 'acme/app#team-old',
+        bucket: 'waiting',
+        sources: ['repo'],
+        idleDays: 0,
+        updatedAt: '2026-11-01T00:00:00Z',
+      }),
+      makeSortablePr({
+        key: 'acme/app#team-new',
+        bucket: 'waiting',
+        sources: ['repo'],
+        idleDays: 9,
+        updatedAt: '2026-11-06T00:00:00Z',
+      }),
+    ]);
+    expect(waiting.map((pr) => pr.key)).toEqual([
+      'acme/app#mine-new',
+      'acme/app#mine-old',
+      'acme/app#team-new',
+      'acme/app#team-old',
+    ]);
   });
 
   it('normalizes all mandatory §11 fixtures into expected buckets, actions, and summaries', async () => {

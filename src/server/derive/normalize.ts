@@ -222,6 +222,15 @@ function priorityScore(pr: PrView): number {
   return 0;
 }
 
+// Newest first: least idle, then most recently updated.
+function compareNewestFirst(a: PrView, b: PrView): number {
+  const idleDiff = a.idleDays - b.idleDays;
+  if (idleDiff !== 0) {
+    return idleDiff;
+  }
+  return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+}
+
 export function sortPullRequests(prs: PrView[]): PrView[] {
   return [...prs].sort((a, b) => {
     const bucketDiff = BUCKET_ORDER[a.bucket] - BUCKET_ORDER[b.bucket];
@@ -233,7 +242,7 @@ export function sortPullRequests(prs: PrView[]): PrView[] {
       if (scoreDiff !== 0) {
         return scoreDiff;
       }
-      return b.idleDays - a.idleDays;
+      return compareNewestFirst(a, b);
     }
     if (a.bucket === 'waiting') {
       const aAuthored = a.sources.includes('authored');
@@ -242,7 +251,7 @@ export function sortPullRequests(prs: PrView[]): PrView[] {
         return aAuthored ? -1 : 1;
       }
       if (aAuthored) {
-        return b.idleDays - a.idleDays;
+        return compareNewestFirst(a, b);
       }
       return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
     }
