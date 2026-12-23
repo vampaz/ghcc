@@ -96,4 +96,24 @@ describe('AppHeader', () => {
     expect(offToggle.find('.read-only-label').text()).toBe('Writes on');
     offWrapper.unmount();
   });
+
+  it('renders the favicon dog icon in the header brand mark', () => {
+    const wrapper = mountWithDeps(AppHeader, {
+      props: {
+        viewerLogin: 'vampaz',
+        fetchedAt: '2026-11-24T11:59:00.000Z',
+        nowMs: Date.parse('2026-11-24T12:00:00.000Z'),
+        isStale: false,
+        clientState: 'live',
+        pollIntervalMs: 60000,
+        resolvedTheme: 'dark',
+      },
+    });
+
+    const icon = wrapper.find('.brand-mark img.brand-icon');
+    expect(icon.exists()).toBe(true);
+    expect(icon.attributes('src')).toMatch(/^(\/favicon\.svg|data:image\/svg\+xml,)/);
+    expect(icon.attributes('alt')).toBe('');
+    wrapper.unmount();
+  });
 });

@@ -4,7 +4,7 @@
       <div class="header-left">
         <div class="brand-group">
           <span class="brand-mark" aria-hidden="true">
-            <CarbonIcon name="terminal" :size="16" />
+            <img src="/favicon.svg" alt="" width="24" height="24" class="brand-icon" />
           </span>
           <span class="brand-name">ghcc</span>
         </div>
@@ -737,12 +737,18 @@ function onMobileOpenPalette(): void {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.15rem 0.4rem;
-  border-radius: 0.35rem;
-  background-color: var(--bg-surface-muted);
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
   border: 1px solid var(--border-subtle);
-  font-size: 0.78rem;
-  color: var(--accent-blue);
+  overflow: hidden;
+  flex: none;
+}
+
+.brand-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .status-pill {
