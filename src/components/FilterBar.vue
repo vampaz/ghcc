@@ -127,7 +127,19 @@
       />
 
       <button
-        v-if="!activityMap"
+        v-if="activityMap"
+        type="button"
+        class="dependencies-toggle"
+        :class="{ active: dependenciesOnly }"
+        :aria-pressed="dependenciesOnly"
+        title="Show only PRs that block or depend on a visible PR in another repository"
+        @click="$emit('update:dependenciesOnly', !dependenciesOnly)"
+      >
+        <CarbonIcon name="arrow-right" :size="14" />
+        <span>Dependencies only</span>
+      </button>
+      <button
+        v-else
         type="button"
         class="mission-toggle-btn"
         :class="{ active: groupByMission, muted: missionCount === 0 && !groupByMission }"
@@ -188,6 +200,7 @@ interface Props {
   snoozedCount?: number;
   staleOnly?: boolean;
   activityMap?: boolean;
+  dependenciesOnly?: boolean;
   groupByMission?: boolean;
   missionCount?: number;
   savedPresets?: SavedFilterPreset[];
@@ -201,6 +214,7 @@ const props = withDefaults(defineProps<Props>(), {
   snoozedCount: 0,
   staleOnly: false,
   activityMap: false,
+  dependenciesOnly: false,
   groupByMission: false,
   missionCount: 0,
   savedPresets: () => [],
@@ -219,6 +233,7 @@ const emit = defineEmits<{
   'update:snoozed': [value: boolean];
   'update:staleOnly': [value: boolean];
   'update:activityMap': [value: boolean];
+  'update:dependenciesOnly': [value: boolean];
   'update:groupByMission': [value: boolean];
   'apply-preset': [filters: SavedFilterPreset['filters']];
   'save-preset': [name: string];
@@ -265,7 +280,7 @@ const secondaryActiveCount = computed<number>(() => {
   if (props.repoSelection.mode !== 'all') {
     count++;
   }
-  if (!props.activityMap && props.groupByMission) {
+  if (props.activityMap ? props.dependenciesOnly : props.groupByMission) {
     count++;
   }
   return count;
@@ -280,7 +295,7 @@ const hasActiveFilters = computed<boolean>(() => {
     props.drafts ||
     props.snoozed ||
     props.staleOnly ||
-    (!props.activityMap && props.groupByMission)
+    (props.activityMap ? props.dependenciesOnly : props.groupByMission)
   );
 });
 
@@ -564,6 +579,7 @@ defineExpose({ focusSearch });
 }
 
 .map-toggle,
+.dependencies-toggle,
 .mission-toggle-btn {
   display: inline-flex;
   align-items: center;
@@ -581,12 +597,14 @@ defineExpose({ focusSearch });
 }
 
 .map-toggle:hover,
+.dependencies-toggle:hover,
 .mission-toggle-btn:hover {
   background-color: var(--bg-surface-hover);
   color: var(--ink-primary);
 }
 
 .map-toggle.active,
+.dependencies-toggle.active,
 .mission-toggle-btn.active {
   border-color: var(--accent-blue);
   background-color: var(--accent-blue-bg);

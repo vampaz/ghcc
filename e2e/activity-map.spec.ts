@@ -208,3 +208,59 @@ test('keeps dependency arrows attached to their PRs through layout changes', asy
   await checkPositions();
   expect(await map.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
+
+test('filters the map to visible cross-repo dependencies and restores the full queue', async ({
+  page,
+}) => {
+  const snapshot = makeSnapshot();
+  const [api, web, worker, metrics] = snapshot.pullRequests;
+  api!.title = 'ENG-442: retry endpoint';
+  api!.references = [{ key: worker!.key, relation: 'linked' }];
+  web!.references = [{ key: api!.key, relation: 'depends-on' }];
+  worker!.headRefName = 'ENG-442/backoff';
+  worker!.references = [{ key: metrics!.key, relation: 'blocks' }];
+  await page.route('**/api/snapshot', (route) => route.fulfill({ json: snapshot }));
+  await page.route('**/api/presets', (route) => route.fulfill({ json: { presets: [] } }));
+  await page.goto('/?layout=map');
+  const map = page.getByRole('region', { name: 'Activity map' });
+  const toggle = page.getByRole('button', { name: 'Dependencies only' });
+  await expect(map.locator('[data-pr-key]')).toHaveCount(4);
+  await toggle.press('Space');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/deps=1/);
+  await expect(map.locator('article')).toHaveCount(2);
+  await expect(map.locator('[data-pr-key]')).toHaveCount(2);
+  await expect(map.locator('.connection')).toHaveCount(2);
+  await expect(map.locator('.dependency-line')).toHaveCount(1);
+  await expect(page.locator('.app-footer')).toContainText('2 shown');
+  await page.keyboard.press('j');
+  await page.keyboard.press('x');
+  await page.getByRole('button', { name: 'Select all 2' }).click();
+  await expect(map.locator('.pull.checked')).toHaveCount(2);
+  await page
+    .locator('.bulk-action-bar')
+    .getByRole('button', { name: 'Clear', exact: true })
+    .click();
+  await page.reload();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(map.locator('[data-pr-key]')).toHaveCount(2);
+  await page.keyboard.press('j');
+  await page.keyboard.press('j');
+  await page.keyboard.press('j');
+  await expect(map.locator('[data-pr-key="acme/web-app#202"]')).toBeFocused();
+  await page.getByRole('searchbox').fill('retry endpoint');
+  await expect(map).toContainText('No cross-repository dependencies');
+  await map.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(map.locator('[data-pr-key]')).toHaveCount(4);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await toggle.click();
+  await expect(page.locator('.mobile-filters-badge')).toHaveText('1');
+  await page.getByRole('button', { name: 'Activity map' }).click();
+  await expect(page.locator('.pr-card')).toHaveCount(4);
+  await expect(page).not.toHaveURL(/deps=1/);
+  await expect(toggle).toHaveCount(0);
+  await page.goto('/?layout=map&deps=1&repos=acme%2Fcore-api');
+  await expect(map).toContainText('No cross-repository dependencies');
+});

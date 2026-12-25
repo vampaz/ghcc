@@ -45,6 +45,7 @@ function parsePresetFilters(raw: unknown): SavedFilterPreset['filters'] {
     snoozed: Boolean(obj.snoozed),
     staleOnly: Boolean(obj.staleOnly),
     ...(obj.groupByMission ? { groupByMission: true } : {}),
+    ...(obj.dependenciesOnly === true ? { dependenciesOnly: true } : {}),
   };
 }
 

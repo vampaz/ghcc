@@ -437,6 +437,7 @@ export interface SavedFilterPreset {
     snoozed: boolean;
     staleOnly: boolean;
     groupByMission?: boolean;
+    dependenciesOnly?: boolean;
   };
   createdAt: string;
 }

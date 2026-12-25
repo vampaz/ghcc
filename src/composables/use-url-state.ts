@@ -1,4 +1,4 @@
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { Bucket } from '@/types/pr';
 
 export type ViewFilter = 'all' | 'mine' | 'review' | 'team';
@@ -31,6 +31,7 @@ export interface DashboardFilters {
   snoozed: boolean;
   staleOnly: boolean;
   groupByMission?: boolean;
+  dependenciesOnly?: boolean;
 }
 
 const VALID_VIEWS = new Set<ViewFilter>(['all', 'mine', 'review', 'team']);
@@ -128,6 +129,7 @@ export function parseFiltersFromSearch(search: string): DashboardFilters {
     snoozed: params.get('snoozed') === '1',
     staleOnly: params.get('stale') === '1',
     groupByMission: params.get('group') === 'missions',
+    dependenciesOnly: params.get('deps') === '1',
   };
 }
 
@@ -182,8 +184,11 @@ export function serializeFiltersToSearch(
   if (filters.groupByMission) {
     params.set('group', 'missions');
   }
-  if (deepLink?.activityMap) {
+  if (deepLink?.activityMap || filters.dependenciesOnly) {
     params.set('layout', 'map');
+  }
+  if (filters.dependenciesOnly) {
+    params.set('deps', '1');
   }
   if (deepLink?.prKey) {
     params.set('pr', deepLink.prKey);
@@ -204,7 +209,20 @@ export function useUrlState() {
   const snoozed = ref<boolean>(false);
   const staleOnly = ref<boolean>(false);
   const groupByMission = ref<boolean>(false);
-  const activityMap = ref(false);
+  const layout = ref<'queue' | 'map' | 'dependencies'>('queue');
+  const activityMap = computed({
+    get: () => layout.value !== 'queue',
+    set: (enabled: boolean) => {
+      layout.value = enabled ? 'map' : 'queue';
+    },
+  });
+  const dependenciesOnly = computed({
+    get: () => layout.value === 'dependencies',
+    set: (enabled: boolean) => {
+      if (enabled) layout.value = 'dependencies';
+      else if (activityMap.value) layout.value = 'map';
+    },
+  });
   const selectedPrKey = ref<string | null>(null);
   const bulkKeys = ref<string[]>([]);
   const hydrated = ref<boolean>(false);
@@ -218,15 +236,16 @@ export function useUrlState() {
     snoozed.value = next.snoozed;
     staleOnly.value = next.staleOnly;
     groupByMission.value = Boolean(next.groupByMission);
+    dependenciesOnly.value = Boolean(next.dependenciesOnly);
   }
 
   function applyFromLocation(): void {
     if (typeof window === 'undefined') {
       return;
     }
-    applyFilters(parseFiltersFromSearch(window.location.search));
     const deepLink = parseDeepLinkFromSearch(window.location.search);
     activityMap.value = Boolean(deepLink.activityMap);
+    applyFilters(parseFiltersFromSearch(window.location.search));
     selectedPrKey.value = deepLink.prKey;
     bulkKeys.value = deepLink.bulkKeys;
   }
@@ -240,6 +259,7 @@ export function useUrlState() {
     snoozed.value = false;
     staleOnly.value = false;
     groupByMission.value = false;
+    dependenciesOnly.value = false;
   }
 
   watch(
@@ -252,7 +272,7 @@ export function useUrlState() {
       snoozed,
       staleOnly,
       groupByMission,
-      activityMap,
+      layout,
       selectedPrKey,
       bulkKeys,
     ],
@@ -270,6 +290,7 @@ export function useUrlState() {
           snoozed: snoozed.value,
           staleOnly: staleOnly.value,
           groupByMission: groupByMission.value,
+          dependenciesOnly: dependenciesOnly.value,
         },
         { prKey: selectedPrKey.value, bulkKeys: bulkKeys.value, activityMap: activityMap.value },
       );
@@ -304,6 +325,7 @@ export function useUrlState() {
     staleOnly,
     groupByMission,
     activityMap,
+    dependenciesOnly,
     selectedPrKey,
     bulkKeys,
     applyFilters,

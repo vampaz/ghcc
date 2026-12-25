@@ -2401,6 +2401,7 @@ describe('API routes (mocked fetch)', () => {
               snoozed: false,
               staleOnly: true,
               groupByMission: true,
+              dependenciesOnly: true,
             },
           }),
         }),
@@ -2413,6 +2414,7 @@ describe('API routes (mocked fetch)', () => {
     };
     expect(createdBody.preset.name).toBe('Core Stale');
     expect(createdBody.preset.filters.groupByMission).toBe(true);
+    expect(createdBody.preset.filters).toMatchObject({ dependenciesOnly: true });
     expect(createdBody.presets).toHaveLength(1);
     expect(createdBody.presets[0]!.filters.groupByMission).toBe(true);
 

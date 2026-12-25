@@ -8,7 +8,10 @@
         <button type="button" class="inspect" @click="$emit('retry')">Retry</button>
       </template>
       <template v-else-if="hasFilters">
-        <p>No pull requests match these filters.</p>
+        <p v-if="dependenciesOnly">
+          No cross-repository dependencies match these filters. Both PRs must be visible.
+        </p>
+        <p v-else>No pull requests match these filters.</p>
         <button type="button" class="inspect" @click="$emit('clear')">Clear filters</button>
       </template>
       <p v-else>No open pull requests to map.</p>
@@ -218,11 +221,13 @@ import CarbonIcon from '@/components/CarbonIcon.vue';
 import SnoozePicker from '@/components/SnoozePicker.vue';
 import type { PrTriageState } from '@/composables/use-dashboard-state';
 import type { PrView, SnoozeCondition } from '@/types/pr';
-import { activityLinks, branchEvents, type groupActivityPulls } from '@/utils/activity-map';
+import { type activityLinks, branchEvents, type groupActivityPulls } from '@/utils/activity-map';
 import { formatRelativeAge } from '@/utils/format';
 
 const props = defineProps<{
   groups: ReturnType<typeof groupActivityPulls>;
+  connections: ReturnType<typeof activityLinks>;
+  dependenciesOnly: boolean;
   nowMs: number;
   fetchedAt?: string;
   isLoading: boolean;
@@ -242,7 +247,6 @@ defineEmits<{
   unsnooze: [pr: PrView];
 }>();
 
-const connections = computed(() => activityLinks(props.groups.flatMap((group) => group.pulls)));
 const surface = useTemplateRef('surface');
 const hoveredKey = ref<string | null>(null);
 const focusedKey = ref<string | null>(null);
@@ -287,7 +291,7 @@ function measureLines(
 
 watchPostEffect((onCleanup) => {
   const root = surface.value;
-  const graph = connections.value;
+  const graph = props.connections;
   if (!root || !graph.dependencies.length) {
     lines.value = [];
     return;

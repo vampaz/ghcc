@@ -22,7 +22,7 @@ interface ActivityLink {
   track?: number;
 }
 
-export function activityLinks(pulls: PrView[]) {
+export function activityLinks(pulls: PrView[], dependenciesOnly = false) {
   const byKey = new Map(pulls.map((pr) => [pr.key, pr]));
   const links = new Map<string, Map<string, ActivityLink>>();
   const dependencies: { from: string; to: string }[] = [];
@@ -61,11 +61,13 @@ export function activityLinks(pulls: PrView[]) {
         connect(pr.key, peer.key);
       } else if (peer.labels.some((label) => matchesDependencyLabel(peer, pr, label.name))) {
         connect(peer.key, pr.key);
-      } else {
+      } else if (!dependenciesOnly) {
         connect(pr.key, peer.key, 'Linked to');
       }
     }
   }
+  if (dependenciesOnly) return { links, dependencies };
+
   for (const pr of pulls) {
     for (const ticket of extractTicketKeys(pr.title, pr.headRefName)) {
       const peers = tickets.get(ticket) ?? [];

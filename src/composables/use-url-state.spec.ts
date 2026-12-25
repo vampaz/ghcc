@@ -15,6 +15,7 @@ const filters: DashboardFilters = {
   snoozed: false,
   staleOnly: true,
   groupByMission: true,
+  dependenciesOnly: false,
 };
 
 describe('use-url-state deep links', () => {
@@ -32,6 +33,15 @@ describe('use-url-state deep links', () => {
       prKey: 'acme/core-api#101',
       bulkKeys: ['acme/core-api#101', 'acme/web-app#202'],
     });
+  });
+
+  it('opens the dependency map only for an explicitly enabled filter', () => {
+    const search = serializeFiltersToSearch({ ...filters, dependenciesOnly: true });
+    expect(parseFiltersFromSearch(search).dependenciesOnly).toBe(true);
+    expect(parseDeepLinkFromSearch(search).activityMap).toBe(true);
+    expect(parseFiltersFromSearch('?deps=0').dependenciesOnly).toBe(false);
+    expect(parseFiltersFromSearch('?deps=invalid').dependenciesOnly).toBe(false);
+    expect(serializeFiltersToSearch(filters)).not.toContain('deps=');
   });
 
   it('omits deep-link params when nothing is open or selected', () => {

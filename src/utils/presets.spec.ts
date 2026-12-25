@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { presetFiltersEqual } from '@/utils/presets';
+import {
+  dashboardFiltersToPresetFilters,
+  presetFiltersEqual,
+  presetFiltersToDashboardFilters,
+} from '@/utils/presets';
 
 const base = {
   view: 'all' as const,
@@ -20,6 +24,15 @@ describe('presetFiltersEqual', () => {
         { ...base, repos: ['b/two', 'a/one'] },
       ),
     ).toBe(true);
+  });
+
+  it('restores dependency-only maps and treats older presets as unfiltered', () => {
+    const preset = { ...base, dependenciesOnly: true };
+    expect(presetFiltersEqual(base, preset)).toBe(false);
+    expect(presetFiltersEqual(base, { ...base, dependenciesOnly: false })).toBe(true);
+    expect(dashboardFiltersToPresetFilters(presetFiltersToDashboardFilters(preset))).toEqual(
+      preset,
+    );
   });
 
   it('detects differences in bucket, query, toggles, and repos', () => {

@@ -66,6 +66,7 @@
           :snoozed-count="snoozedPullRequests.length"
           :stale-only="staleOnly"
           v-model:activity-map="activityMap"
+          v-model:dependencies-only="dependenciesOnly"
           :group-by-mission="groupByMission"
           :mission-count="missions.length"
           :saved-presets="savedPresets"
@@ -175,6 +176,8 @@
         <ActivityMap
           v-if="activityMap"
           :groups="activityGroups"
+          :connections="mapConnections"
+          :dependencies-only="dependenciesOnly"
           :fetched-at="snapshot?.fetchedAt"
           :is-loading="clientState === 'initializing' && !snapshot"
           :load-error="queueLoadError"
@@ -557,7 +560,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import ActivityMap from '@/components/ActivityMap.vue';
-import { groupActivityPulls } from '@/utils/activity-map';
+import { activityLinks, groupActivityPulls } from '@/utils/activity-map';
 import ActionQueue from '@/components/ActionQueue.vue';
 import AppHeader from '@/components/AppHeader.vue';
 import HistoryDialog from '@/components/HistoryDialog.vue';
@@ -935,6 +938,7 @@ const {
   staleOnly,
   groupByMission,
   activityMap,
+  dependenciesOnly,
   selectedPrKey,
   bulkKeys,
   applyFilters,
@@ -1234,17 +1238,7 @@ function onApplyPreset(filters: SavedFilterPreset['filters']): void {
 }
 
 function onSavePreset(name: string): void {
-  const filters = dashboardFiltersToPresetFilters({
-    view: view.value,
-    bucket: bucket.value,
-    q: q.value,
-    repoSelection: repoSelection.value,
-    drafts: drafts.value,
-    snoozed: snoozed.value,
-    staleOnly: staleOnly.value,
-    groupByMission: groupByMission.value,
-  });
-  void saveFilterPreset(name, filters);
+  void saveFilterPreset(name, currentPresetFilters.value);
 }
 
 async function onCopyAgentPrompt(pr: PrView): Promise<void> {
@@ -1292,6 +1286,7 @@ const currentPresetFilters = computed(() =>
     snoozed: snoozed.value,
     staleOnly: staleOnly.value,
     groupByMission: groupByMission.value,
+    dependenciesOnly: dependenciesOnly.value,
   }),
 );
 
@@ -1548,7 +1543,7 @@ const visibleScopedPulls = computed<PrView[]>(() =>
   snoozed.value ? scopedPulls.value : activeScopedPulls.value,
 );
 
-const primaryQueuePulls = computed<PrView[]>(() => {
+const queueCandidates = computed<PrView[]>(() => {
   const baseForBucket = snoozed.value
     ? filteredBasePulls.value
     : filteredBasePulls.value.filter((pr) => !isPrSnoozed(pr));
@@ -1568,6 +1563,13 @@ const primaryQueuePulls = computed<PrView[]>(() => {
   }
   return staleOnly.value ? result.filter((pr) => pr.idleDays > 3) : result;
 });
+
+const mapConnections = computed(() => activityLinks(queueCandidates.value, dependenciesOnly.value));
+const primaryQueuePulls = computed(() =>
+  dependenciesOnly.value
+    ? queueCandidates.value.filter((pr) => mapConnections.value.links.has(pr.key))
+    : queueCandidates.value,
+);
 
 const activityGroups = computed(() => groupActivityPulls(primaryQueuePulls.value));
 const navigationPulls = computed(() =>
@@ -2024,7 +2026,7 @@ const hasActiveFilters = computed<boolean>(() => {
     drafts.value ||
     snoozed.value ||
     staleOnly.value ||
-    (!activityMap.value && groupByMission.value)
+    (activityMap.value ? dependenciesOnly.value : groupByMission.value)
   );
 });
 
@@ -2358,7 +2360,11 @@ function isShortcutContext(): boolean {
   if (!active || active === document.body || !(active instanceof HTMLElement)) {
     return true;
   }
-  if (active.dataset.prKey || active.dataset.activityKey || active.matches('.map-toggle')) {
+  if (
+    active.dataset.prKey ||
+    active.dataset.activityKey ||
+    active.matches('.map-toggle, .dependencies-toggle')
+  ) {
     return true;
   }
   return Boolean(active.closest('.action-queue'));

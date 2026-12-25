@@ -89,6 +89,7 @@ export function dashboardFiltersToPresetFilters(
     snoozed: filters.snoozed,
     staleOnly: filters.staleOnly,
     ...(filters.groupByMission ? { groupByMission: true } : {}),
+    ...(filters.dependenciesOnly ? { dependenciesOnly: true } : {}),
   };
 }
 
@@ -108,6 +109,7 @@ export function presetFiltersEqual(
     a.snoozed === b.snoozed &&
     a.staleOnly === b.staleOnly &&
     Boolean(a.groupByMission) === Boolean(b.groupByMission) &&
+    Boolean(a.dependenciesOnly) === Boolean(b.dependenciesOnly) &&
     sameRepos
   );
 }
@@ -132,5 +134,6 @@ export function presetFiltersToDashboardFilters(
     snoozed: filters.snoozed,
     staleOnly: filters.staleOnly,
     groupByMission: Boolean(filters.groupByMission),
+    dependenciesOnly: Boolean(filters.dependenciesOnly),
   };
 }
