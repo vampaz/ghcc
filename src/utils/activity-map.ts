@@ -1,7 +1,8 @@
+import { matchesRepoSelection, type RepoSelection } from '@/composables/use-url-state';
 import { extractTicketKeys, matchesDependencyLabel } from '@/server/derive/missions';
 import type { PrView } from '@/types/pr';
 
-export function groupActivityPulls(pulls: PrView[]) {
+export function groupActivityPulls(pulls: PrView[], selection: RepoSelection) {
   const repos = new Map<string, PrView[]>();
   for (const pr of pulls) {
     const group = repos.get(pr.repository) ?? [];
@@ -11,6 +12,7 @@ export function groupActivityPulls(pulls: PrView[]) {
 
   return Array.from(repos, ([repository, pulls]) => ({
     repository,
+    linked: !matchesRepoSelection(selection, repository),
     bases: Array.from(new Set(pulls.map((pr) => pr.baseRefName))),
     pulls,
   }));
@@ -22,7 +24,13 @@ interface ActivityLink {
   track?: number;
 }
 
-export function activityLinks(pulls: PrView[], dependenciesOnly = false) {
+export function activityLinks(
+  selected: PrView[],
+  dependenciesOnly = false,
+  external: PrView[] = [],
+) {
+  const pulls = [...selected, ...external];
+  const outside = new Set(external.map((pr) => pr.key));
   const byKey = new Map(pulls.map((pr) => [pr.key, pr]));
   const links = new Map<string, Map<string, ActivityLink>>();
   const dependencies: { from: string; to: string }[] = [];
@@ -32,6 +40,9 @@ export function activityLinks(pulls: PrView[], dependenciesOnly = false) {
     const source = byKey.get(from);
     const target = byKey.get(to);
     if (!source || !target || target.repository === source.repository) return;
+    // A dependency can bring in one outside PR, but never expand through it.
+    if (outside.has(from) && outside.has(to)) return;
+    if (label && (outside.has(from) || outside.has(to))) return;
     if (links.get(from)?.has(to)) return;
     const forward = links.get(from) ?? new Map<string, ActivityLink>();
     const reverse = links.get(to) ?? new Map<string, ActivityLink>();
@@ -68,7 +79,7 @@ export function activityLinks(pulls: PrView[], dependenciesOnly = false) {
   }
   if (dependenciesOnly) return { links, dependencies };
 
-  for (const pr of pulls) {
+  for (const pr of selected) {
     for (const ticket of extractTicketKeys(pr.title, pr.headRefName)) {
       const peers = tickets.get(ticket) ?? [];
       for (const peer of peers) {

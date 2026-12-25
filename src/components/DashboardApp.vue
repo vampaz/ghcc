@@ -1304,9 +1304,9 @@ const bulkBarRef = ref<InstanceType<typeof BulkActionBar> | null>(null);
 const isDesktop = ref<boolean>(true);
 
 const allPullRequests = computed<PrView[]>(() => snapshot.value?.pullRequests ?? []);
-const repoScopedPulls = computed<PrView[]>(() => allPullRequests.value.filter(matchesRepo));
+const selectedRepoPulls = computed(() => allPullRequests.value.filter(matchesRepo));
 const needsAttentionBadgeCount = computed<number>(
-  () => repoScopedPulls.value.filter((pr) => pr.bucket === 'needs-me' && !isPrSnoozed(pr)).length,
+  () => selectedRepoPulls.value.filter((pr) => pr.bucket === 'needs-me' && !isPrSnoozed(pr)).length,
 );
 useAppBadge(needsAttentionBadgeCount);
 const ciOutages = computed<CiOutageAlert[]>(() =>
@@ -1339,38 +1339,6 @@ const missions = computed<SnapshotMission[]>(() => {
     });
   }
   return scoped;
-});
-
-watch([selectedPrKey, repoScopedPulls], ([key]) => {
-  if (!key) {
-    if (inspector.value.status !== 'closed') {
-      closeInspector();
-    }
-    return;
-  }
-  const pr = repoScopedPulls.value.find((candidate) => candidate.key === key);
-  if (!pr) {
-    if (inspector.value.key === key) {
-      closeInspector();
-    }
-    return;
-  }
-  if (inspector.value.key === key) {
-    return;
-  }
-  void openInspector(pr);
-});
-
-watch([bulkKeys, repoScopedPulls], ([keys]) => {
-  const available = new Set(repoScopedPulls.value.map((pr) => pr.key));
-  const wanted = keys.filter((key) => available.has(key));
-  if (
-    wanted.length === checkedKeys.value.size &&
-    wanted.every((key) => checkedKeys.value.has(key))
-  ) {
-    return;
-  }
-  checkedKeys.value = new Set(wanted);
 });
 
 function missionSiblingsFor(pr: PrView | null): PrView[] {
@@ -1539,44 +1507,86 @@ const activeScopedPulls = computed<PrView[]>(() =>
   scopedPulls.value.filter((pr) => !isPrSnoozed(pr)),
 );
 
-const visibleScopedPulls = computed<PrView[]>(() =>
-  snoozed.value ? scopedPulls.value : activeScopedPulls.value,
-);
-
-const queueCandidates = computed<PrView[]>(() => {
-  const baseForBucket = snoozed.value
-    ? filteredBasePulls.value
-    : filteredBasePulls.value.filter((pr) => !isPrSnoozed(pr));
-  let result: PrView[];
-  if (bucket.value === 'ci-failing') {
-    result = visibleScopedPulls.value.filter((pr) => pr.ci.state === 'failing');
-  } else if (bucket.value === 'ready') {
-    result = baseForBucket.filter((pr) => isPrReadyToMerge(pr));
-  } else if (bucket.value === 'waiting') {
-    result = baseForBucket.filter(
-      (pr) => pr.bucket === 'waiting' && (view.value === 'team' || pr.sources.includes('authored')),
-    );
-  } else if (bucket.value) {
-    result = baseForBucket.filter((pr) => pr.bucket === bucket.value);
-  } else {
-    result = visibleScopedPulls.value;
+function matchesQueueFilters(pr: PrView): boolean {
+  if (!snoozed.value && isPrSnoozed(pr)) return false;
+  if (staleOnly.value && pr.idleDays <= 3) return false;
+  if (bucket.value === 'ready') return isPrReadyToMerge(pr);
+  if (bucket.value === 'waiting') {
+    return pr.bucket === 'waiting' && (view.value === 'team' || pr.sources.includes('authored'));
   }
-  return staleOnly.value ? result.filter((pr) => pr.idleDays > 3) : result;
+  if (bucket.value === 'ci-failing') {
+    return (drafts.value || pr.bucket !== 'draft') && pr.ci.state === 'failing';
+  }
+  return bucket.value ? pr.bucket === bucket.value : drafts.value || pr.bucket !== 'draft';
+}
+
+const queueCandidates = computed(() => filteredBasePulls.value.filter(matchesQueueFilters));
+const externalCandidates = computed(() => {
+  if (
+    !activityMap.value ||
+    repoSelection.value.mode !== 'subset' ||
+    !queueCandidates.value.length
+  ) {
+    return [];
+  }
+  return ownershipFilteredPulls.value.filter(
+    (pr) => !matchesRepo(pr) && matchesSearch(pr) && matchesQueueFilters(pr),
+  );
+});
+const mapConnections = computed(() =>
+  activityLinks(queueCandidates.value, dependenciesOnly.value, externalCandidates.value),
+);
+const linkedPulls = computed(() =>
+  externalCandidates.value.filter((pr) => mapConnections.value.links.has(pr.key)),
+);
+const repoScopedPulls = computed(() => [...selectedRepoPulls.value, ...linkedPulls.value]);
+const primaryQueuePulls = computed(() => {
+  const selected = dependenciesOnly.value
+    ? queueCandidates.value.filter((pr) => mapConnections.value.links.has(pr.key))
+    : queueCandidates.value;
+  return [...selected, ...linkedPulls.value];
 });
 
-const mapConnections = computed(() => activityLinks(queueCandidates.value, dependenciesOnly.value));
-const primaryQueuePulls = computed(() =>
-  dependenciesOnly.value
-    ? queueCandidates.value.filter((pr) => mapConnections.value.links.has(pr.key))
-    : queueCandidates.value,
+const activityGroups = computed(() =>
+  groupActivityPulls(primaryQueuePulls.value, repoSelection.value),
 );
-
-const activityGroups = computed(() => groupActivityPulls(primaryQueuePulls.value));
 const navigationPulls = computed(() =>
   activityMap.value
     ? activityGroups.value.flatMap((group) => group.pulls)
     : primaryQueuePulls.value,
 );
+
+watch([selectedPrKey, repoScopedPulls], ([key]) => {
+  if (!key) {
+    if (inspector.value.status !== 'closed') {
+      closeInspector();
+    }
+    return;
+  }
+  const pr = repoScopedPulls.value.find((candidate) => candidate.key === key);
+  if (!pr) {
+    if (inspector.value.key === key) {
+      closeInspector();
+    }
+    return;
+  }
+  if (inspector.value.key === key) {
+    return;
+  }
+  void openInspector(pr);
+});
+
+watch([bulkKeys, repoScopedPulls], ([keys]) => {
+  const available = new Set(repoScopedPulls.value.map((pr) => pr.key));
+  const wanted = keys.filter((key) => available.has(key));
+  if (
+    wanted.length === checkedKeys.value.size &&
+    wanted.every((key) => checkedKeys.value.has(key))
+  ) {
+    return;
+  }
+  checkedKeys.value = new Set(wanted);
+});
 
 watch(repoScopedPulls, (nextPulls) => {
   if (checkedKeys.value.size === 0) {

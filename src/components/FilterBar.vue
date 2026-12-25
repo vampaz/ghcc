@@ -132,7 +132,7 @@
         class="dependencies-toggle"
         :class="{ active: dependenciesOnly }"
         :aria-pressed="dependenciesOnly"
-        title="Show only PRs that block or depend on a visible PR in another repository"
+        title="Show only PRs that block or depend on a PR in another repository"
         @click="$emit('update:dependenciesOnly', !dependenciesOnly)"
       >
         <CarbonIcon name="arrow-right" :size="14" />

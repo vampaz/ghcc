@@ -262,5 +262,45 @@ test('filters the map to visible cross-repo dependencies and restores the full q
   await expect(page).not.toHaveURL(/deps=1/);
   await expect(toggle).toHaveCount(0);
   await page.goto('/?layout=map&deps=1&repos=acme%2Fcore-api');
-  await expect(map).toContainText('No cross-repository dependencies');
+  await expect(map.locator('[data-pr-key]')).toHaveCount(2);
+  await expect(map.locator('.dependency-line')).toHaveCount(1);
+});
+
+test('adds only direct dependencies outside the selected repos and supports inspection', async ({
+  page,
+}) => {
+  const snapshot = makeSnapshot();
+  const [api, web, worker, other, draft] = snapshot.pullRequests;
+  web!.references = [
+    { key: api!.key, relation: 'depends-on' },
+    { key: other!.key, relation: 'linked' },
+    { key: draft!.key, relation: 'blocks' },
+  ];
+  api!.references = [{ key: worker!.key, relation: 'depends-on' }];
+  await page.route('**/api/snapshot', (route) => route.fulfill({ json: snapshot }));
+  await page.route('**/api/presets', (route) => route.fulfill({ json: { presets: [] } }));
+  await page.route('**/api/pull/acme/core-api/101', (route) =>
+    route.fulfill({ json: makePrDetail(api!) }),
+  );
+  await page.goto('/?layout=map&repos=acme%2Fweb-app');
+  const map = page.getByRole('region', { name: 'Activity map' });
+  await expect(map.locator('[data-pr-key]')).toHaveCount(2);
+  await expect(map.locator('h2')).toHaveText(['acme/web-app', 'acme/core-api']);
+  await expect(map.getByText('Linked PRs', { exact: true })).toHaveCount(1);
+  await expect(map.locator('.dependency-line')).toHaveCount(1);
+  await map.getByRole('button', { name: 'Depends on acme/core-api#101' }).click();
+  await expect(map.locator('[data-pr-key="acme/core-api#101"]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: api!.title })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('dialog', { name: api!.title })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('checkbox', { name: /Include drafts/ }).check();
+  await expect(map.locator('[data-pr-key]')).toHaveCount(3);
+  await expect(map.locator('.dependency-line')).toHaveCount(2);
+  await expect(page).toHaveURL(/repos=acme%2Fweb-app&/);
+  await page.getByRole('button', { name: 'Activity map' }).click();
+  await expect(page.locator('.pr-card')).toHaveCount(1);
+  await page.goto('/?layout=map&repos=none');
+  await expect(map).toContainText('No pull requests match');
 });

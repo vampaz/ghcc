@@ -8,9 +8,7 @@
         <button type="button" class="inspect" @click="$emit('retry')">Retry</button>
       </template>
       <template v-else-if="hasFilters">
-        <p v-if="dependenciesOnly">
-          No cross-repository dependencies match these filters. Both PRs must be visible.
-        </p>
+        <p v-if="dependenciesOnly">No cross-repository dependencies match these filters.</p>
         <p v-else>No pull requests match these filters.</p>
         <button type="button" class="inspect" @click="$emit('clear')">Clear filters</button>
       </template>
@@ -26,7 +24,10 @@
       <article v-for="group in charts" :key="group.repository" class="map-sheet">
         <header>
           <span class="mark"><CarbonIcon name="branch" :size="19" /></span>
-          <h2>{{ group.repository }}</h2>
+          <div class="repo-title">
+            <h2>{{ group.repository }}</h2>
+            <span v-if="group.linked" class="linked-label">Linked PRs</span>
+          </div>
           <span class="authors">
             <span class="author-dots" aria-hidden="true">
               <i v-for="lane in group.authors.slice(0, 9)" :key="lane" :style="laneStyle(lane)"></i>
@@ -455,6 +456,19 @@ h3,
 strong {
   color: var(--ink-primary);
   font-weight: 600;
+}
+.repo-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+}
+.linked-label {
+  color: var(--accent-blue);
+  background: var(--accent-blue-bg);
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.35rem;
+  font-weight: 500;
 }
 h2 {
   font-size: 1rem;
