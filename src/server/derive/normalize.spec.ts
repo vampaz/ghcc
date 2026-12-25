@@ -87,6 +87,38 @@ describe('derive/normalize fixtures', () => {
     }
   });
 
+  it('keeps the head commit and most recent submitted review for the activity map', async () => {
+    const raw = makeBaseRawPr({
+      author: { login: 'ava', avatarUrl: 'https://avatars.githubusercontent.com/u/123' },
+      latestReviews: {
+        nodes: [
+          { author: { login: 'sam' }, state: 'APPROVED', submittedAt: '2026-11-23T09:00:00Z' },
+          { author: { login: 'max' }, state: 'DISMISSED', submittedAt: '2026-11-24T11:00:00Z' },
+          {
+            author: { login: 'lee' },
+            state: 'CHANGES_REQUESTED',
+            submittedAt: '2026-11-22T09:00:00Z',
+          },
+          { author: { login: 'eli' }, state: 'PENDING', submittedAt: null },
+          null,
+        ],
+      },
+    });
+    const commit = raw.commits.nodes[0]!.commit;
+    commit.messageHeadline = 'Fix the retry timer';
+    commit.author = { user: { login: 'dev' } };
+    const result = await normalizePullRequests([{ raw, sources: ['repo'] }], {
+      viewerLogin: VIEWER_LOGIN,
+      stateStore: await makeStore(),
+      nowMs: FIXTURE_NOW_MS,
+    });
+    expect(result.pullRequests[0]).toMatchObject({
+      authorAvatarUrl: raw.author?.avatarUrl,
+      latestCommit: { headline: 'Fix the retry timer', author: 'dev' },
+      latestReview: { state: 'APPROVED', author: 'sam', submittedAt: '2026-11-23T09:00:00Z' },
+    });
+  });
+
   it('deduplicates PRs present in both authored and review-requested queues preserving both sources', () => {
     const merged = mergeRawPullRequests(
       [fixtureAutoMerge],

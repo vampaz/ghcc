@@ -62,10 +62,15 @@ export interface RawStatusCheckRollup {
   };
 }
 
+interface RawActor {
+  login: string;
+  avatarUrl?: string;
+}
+
 export interface RawReviewNode {
   state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED' | 'PENDING';
   submittedAt: string | null;
-  author: { login: string } | null;
+  author: RawActor | null;
 }
 
 export interface RawReviewRequestNode {
@@ -111,9 +116,7 @@ export interface RawPullRequest {
     isDisabled?: boolean;
     isLocked?: boolean;
   };
-  author?: {
-    login: string;
-  } | null;
+  author?: RawActor | null;
   labels?: {
     nodes: Array<{
       name: string;
@@ -135,6 +138,8 @@ export interface RawPullRequest {
     nodes: Array<{
       commit: {
         committedDate: string;
+        messageHeadline?: string;
+        author?: { user: RawActor | null } | null;
         statusCheckRollup: RawStatusCheckRollup | null;
       };
     } | null>;

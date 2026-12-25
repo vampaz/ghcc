@@ -80,6 +80,14 @@ export interface PrView {
   title: string;
   url: string;
   author: string;
+  authorAvatarUrl?: string;
+  latestCommit?: { headline: string; author?: string; avatarUrl?: string };
+  latestReview?: {
+    state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED';
+    submittedAt: string;
+    author: string;
+    avatarUrl?: string;
+  };
   baseRefName: string;
   headRefName: string;
   headRefOid: string;

@@ -40,6 +40,19 @@
 
     <button
       type="button"
+      class="map-toggle"
+      :class="{ active: activityMap }"
+      :aria-pressed="activityMap"
+      aria-label="Activity map"
+      :title="activityMap ? 'Return to queue' : 'Show branch activity by repository'"
+      @click="$emit('update:activityMap', !activityMap)"
+    >
+      <CarbonIcon name="branch" :size="15" />
+      <span>Map</span>
+    </button>
+
+    <button
+      type="button"
       class="mobile-filters-toggle"
       :class="{ active: mobileFiltersOpen || secondaryActiveCount > 0 }"
       :aria-expanded="mobileFiltersOpen ? 'true' : 'false'"
@@ -114,6 +127,7 @@
       />
 
       <button
+        v-if="!activityMap"
         type="button"
         class="mission-toggle-btn"
         :class="{ active: groupByMission, muted: missionCount === 0 && !groupByMission }"
@@ -173,6 +187,7 @@ interface Props {
   snoozed?: boolean;
   snoozedCount?: number;
   staleOnly?: boolean;
+  activityMap?: boolean;
   groupByMission?: boolean;
   missionCount?: number;
   savedPresets?: SavedFilterPreset[];
@@ -185,6 +200,7 @@ const props = withDefaults(defineProps<Props>(), {
   snoozed: false,
   snoozedCount: 0,
   staleOnly: false,
+  activityMap: false,
   groupByMission: false,
   missionCount: 0,
   savedPresets: () => [],
@@ -202,6 +218,7 @@ const emit = defineEmits<{
   'update:drafts': [value: boolean];
   'update:snoozed': [value: boolean];
   'update:staleOnly': [value: boolean];
+  'update:activityMap': [value: boolean];
   'update:groupByMission': [value: boolean];
   'apply-preset': [filters: SavedFilterPreset['filters']];
   'save-preset': [name: string];
@@ -248,7 +265,7 @@ const secondaryActiveCount = computed<number>(() => {
   if (props.repoSelection.mode !== 'all') {
     count++;
   }
-  if (props.groupByMission) {
+  if (!props.activityMap && props.groupByMission) {
     count++;
   }
   return count;
@@ -263,7 +280,7 @@ const hasActiveFilters = computed<boolean>(() => {
     props.drafts ||
     props.snoozed ||
     props.staleOnly ||
-    props.groupByMission
+    (!props.activityMap && props.groupByMission)
   );
 });
 
@@ -546,6 +563,7 @@ defineExpose({ focusSearch });
   color: var(--ink-secondary);
 }
 
+.map-toggle,
 .mission-toggle-btn {
   display: inline-flex;
   align-items: center;
@@ -562,11 +580,13 @@ defineExpose({ focusSearch });
   cursor: pointer;
 }
 
+.map-toggle:hover,
 .mission-toggle-btn:hover {
   background-color: var(--bg-surface-hover);
   color: var(--ink-primary);
 }
 
+.map-toggle.active,
 .mission-toggle-btn.active {
   border-color: var(--accent-blue);
   background-color: var(--accent-blue-bg);
@@ -658,6 +678,16 @@ defineExpose({ focusSearch });
     gap: 0.45rem;
   }
 
+  .map-toggle {
+    justify-content: center;
+    min-inline-size: var(--target-size);
+    padding-inline: 0.35rem;
+  }
+
+  .map-toggle :deep(svg) {
+    display: none;
+  }
+
   .filter-group {
     display: none;
   }
@@ -680,6 +710,21 @@ defineExpose({ focusSearch });
   .bucket-chip {
     flex: 1 1 100%;
     justify-content: space-between;
+  }
+}
+
+@media (max-width: 379px) {
+  .filter-bar {
+    gap: 0.25rem;
+  }
+
+  .view-select,
+  .mobile-filters-toggle {
+    padding-inline: 0.2rem;
+  }
+
+  .mobile-filters-chevron {
+    display: none;
   }
 }
 

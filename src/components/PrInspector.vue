@@ -514,7 +514,13 @@ watch(
         const cardTrigger = lastKey
           ? document.querySelector<HTMLButtonElement>(`[data-pr-key="${CSS.escape(lastKey)}"]`)
           : null;
-        if (cardTrigger && cardTrigger.isConnected) {
+        if (
+          lastKey &&
+          returnFocusEl?.isConnected &&
+          returnFocusEl.dataset.activityKey === lastKey
+        ) {
+          returnFocusEl.focus({ preventScroll: true });
+        } else if (cardTrigger && cardTrigger.isConnected) {
           cardTrigger.focus({ preventScroll: true });
         } else if (returnFocusEl && returnFocusEl.isConnected) {
           returnFocusEl.focus({ preventScroll: true });

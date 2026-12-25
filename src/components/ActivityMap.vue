@@ -1,0 +1,714 @@
+<template>
+  <section class="activity-map app-scroll" aria-label="Activity map">
+    <h1 id="action-queue" class="visually-hidden" tabindex="-1">Activity map</h1>
+    <div v-if="!groups.length" class="map-sheet empty" role="status">
+      <p v-if="isLoading">Loading activity from GitHub…</p>
+      <template v-else-if="loadError">
+        <p>{{ loadError }}</p>
+        <button type="button" class="inspect" @click="$emit('retry')">Retry</button>
+      </template>
+      <template v-else-if="hasFilters">
+        <p>No pull requests match these filters.</p>
+        <button type="button" class="inspect" @click="$emit('clear')">Clear filters</button>
+      </template>
+      <p v-else>No open pull requests to map.</p>
+    </div>
+    <article v-for="group in charts" :key="group.key" class="map-sheet">
+      <header>
+        <span class="mark"><CarbonIcon name="branch" :size="19" /></span>
+        <h2>{{ group.repository }}</h2>
+        <span class="authors">
+          <i v-for="lane in group.authors" :key="lane" :style="laneStyle(lane)"></i>
+          {{ group.authors.length }} {{ group.authors.length === 1 ? 'author' : 'authors' }}
+        </span>
+      </header>
+
+      <div class="chart" :style="{ '--count': group.pulls.length }">
+        <div class="heading">
+          <span class="base" :title="group.base"
+            ><CarbonIcon name="branch" :size="14" /><span>{{ group.base }}</span></span
+          >
+          <h3>Pull requests <span>{{ group.pulls.length }}</span></h3>
+          <span v-if="group.total > group.pulls.length" class="range">
+            {{ group.start + 1 }}–{{ group.start + group.pulls.length }} of {{ group.total }}
+          </span>
+        </div>
+
+        <div
+          v-for="(pr, lane) in group.pulls"
+          :key="pr.key"
+          class="pull"
+          :class="{ selected: selectedKey === pr.key, checked: checkedKeys.has(pr.key) }"
+          :style="laneStyle(lane)"
+        >
+          <span aria-hidden="true" class="route" :style="{ '--end': group.ends[lane] }">
+            <i class="future"></i>
+            <i class="past"></i>
+          </span>
+          <button
+            type="button"
+            class="row"
+            :data-pr-key="pr.key"
+            :title="pr.title + ' · ' + pr.blockerSummary"
+            @click="$emit('select', pr)"
+          >
+            <time :datetime="pr.updatedAt" :title="new Date(pr.updatedAt).toLocaleString()">{{
+              age(pr.updatedAt)
+            }}</time>
+            <span class="link-line" aria-hidden="true"></span>
+            <span class="avatar" aria-hidden="true">
+              {{ pr.author.slice(0, 1).toUpperCase() }}
+              <img
+                v-if="pr.authorAvatarUrl"
+                :src="pr.authorAvatarUrl"
+                alt=""
+                loading="lazy"
+                referrerpolicy="no-referrer"
+                @error="hideImage"
+              />
+            </span>
+            <span class="copy">
+              <strong>{{ pr.title }}</strong>
+              <span class="meta">
+                <CarbonIcon v-if="checkedKeys.has(pr.key)" name="checkmark-filled" :size="14" />
+                <CarbonIcon v-if="pr.triage?.pinned" name="pin-filled" :size="14" />
+                <span>#{{ pr.number }}</span>
+                <span class="login">{{ pr.author }}</span>
+                <span class="branch" :title="pr.headRefName">{{ pr.headRefName }}</span>
+              </span>
+            </span>
+            <span v-if="pr.isDraft" class="ci">Draft</span>
+            <span v-else-if="pr.ci.state !== 'none'" class="ci" :data-state="pr.ci.state">
+              <template v-if="pr.ci.state === 'pending'">
+                <progress
+                  v-if="pr.ci.pending && !pr.ci.hiddenCount"
+                  :value="pr.ci.passing"
+                  :max="pr.ci.passing + pr.ci.pending"
+                  aria-label="Checks passed"
+                ></progress>
+                Checking
+                <template v-if="pr.ci.pending && !pr.ci.hiddenCount"
+                  >{{ pr.ci.passing }}/{{ pr.ci.passing + pr.ci.pending }}</template
+                >
+              </template>
+              <template v-else-if="pr.ci.state === 'failing'">CI failing</template>
+              <template v-else><CarbonIcon name="checkmark" :size="14" /> CI passed</template>
+            </span>
+            <span class="inspect">{{ pr.myAction === 'review' ? 'Review' : 'Inspect' }}</span>
+          </button>
+          <SnoozePicker
+            compact
+            :pr="pr"
+            :now-ms="nowMs"
+            :triage-state="triageStates[pr.key]"
+            @snooze="(target, condition) => $emit('snooze', target, condition)"
+            @unsnooze="$emit('unsnooze', $event)"
+          />
+        </div>
+
+        <div class="divider">
+          <time
+            v-if="fetchedAt"
+            :datetime="fetchedAt"
+            :title="new Date(fetchedAt).toLocaleString()"
+            >{{ snapshotTime }}</time
+          >
+          <span>Recent activity</span>
+        </div>
+
+        <button
+          v-for="event in group.events"
+          :key="event.pr.key + event.action"
+          type="button"
+          class="event row"
+          :data-activity-key="event.pr.key"
+          :style="laneStyle(event.lane)"
+          :title="event.title + ' · ' + event.pr.key"
+          @click="$emit('select', event.pr)"
+        >
+          <time :datetime="event.at" :title="new Date(event.at).toLocaleString()">{{
+            age(event.at)
+          }}</time>
+          <span class="node" aria-hidden="true">
+            <span v-if="event.actor" class="avatar">
+              {{ event.actor.slice(0, 1).toUpperCase() }}
+              <img
+                :key="event.avatar"
+                v-if="event.avatar"
+                :src="event.avatar"
+                alt=""
+                loading="lazy"
+                referrerpolicy="no-referrer"
+                @error="hideImage"
+              />
+            </span>
+          </span>
+          <span class="copy">
+            <strong>{{ event.title }}</strong>
+            <span class="meta">
+              <span>#{{ event.pr.number }}</span>
+              <span v-if="event.actor" class="login">{{ event.actor }}</span>
+              <span class="branch" :title="event.pr.headRefName">{{ event.pr.headRefName }}</span>
+            </span>
+          </span>
+          <span class="action">{{ event.action }}</span>
+        </button>
+      </div>
+    </article>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue';
+import CarbonIcon from '@/components/CarbonIcon.vue';
+import SnoozePicker from '@/components/SnoozePicker.vue';
+import type { PrTriageState } from '@/composables/use-dashboard-state';
+import type { PrView, SnoozeCondition } from '@/types/pr';
+import { branchEvents, type groupActivityPulls } from '@/utils/activity-map';
+import { formatRelativeAge } from '@/utils/format';
+
+const props = defineProps<{
+  groups: ReturnType<typeof groupActivityPulls>;
+  nowMs: number;
+  fetchedAt?: string;
+  isLoading: boolean;
+  loadError: string | null;
+  hasFilters: boolean;
+  selectedKey: string | null;
+  checkedKeys: Set<string>;
+  triageStates: Record<string, PrTriageState>;
+}>();
+
+defineEmits<{
+  retry: [];
+  clear: [];
+  select: [pr: PrView];
+  snooze: [pr: PrView, condition: SnoozeCondition];
+  unsnooze: [pr: PrView];
+}>();
+
+const charts = computed(() =>
+  props.groups.map((group) => {
+    const events = branchEvents(group.pulls);
+    const authors = new Map<string, number>();
+    group.pulls.forEach((pr, lane) => {
+      if (!authors.has(pr.author)) authors.set(pr.author, lane);
+    });
+    return {
+      ...group,
+      events,
+      authors: Array.from(authors.values()),
+      ends: group.pulls.map((_, lane) => events.findLastIndex((event) => event.lane === lane)),
+    };
+  }),
+);
+
+const snapshotTime = computed(
+  () =>
+    props.fetchedAt &&
+    new Date(props.fetchedAt).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }),
+);
+
+function age(date: string) {
+  return formatRelativeAge(date, props.nowMs).replace(' ago', '');
+}
+
+function laneStyle(lane: number) {
+  return { '--lane': lane, '--color': `var(--line-${lane})` };
+}
+
+function hideImage(event: Event) {
+  (event.target as HTMLImageElement).hidden = true;
+}
+</script>
+
+<style scoped>
+.activity-map {
+  --line-0: light-dark(#2363ef, #75a4ff);
+  --line-1: light-dark(#07875d, #39d6a5);
+  --line-2: light-dark(#b026c2, #ed86f5);
+  --line-3: light-dark(#008599, #50d7e8);
+  --line-4: light-dark(#7346db, #bba2ff);
+  min-block-size: 0;
+  padding-block-end: 1.25rem;
+  container-type: inline-size;
+}
+
+.map-sheet {
+  --time: 4.25rem;
+  --step: 1.75rem;
+  --graph: calc(6 * var(--step));
+  --pull: 4.5rem;
+  --event: 3.5rem;
+  --divider: 3rem;
+  max-inline-size: 62rem;
+  margin-inline: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 1.1rem;
+  padding: 1.25rem 1.75rem 1.75rem;
+  background: var(--bg-surface);
+  box-shadow: 0 4px 14px rgb(15 23 42 / 4%);
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+}
+.empty {
+  text-align: center;
+  padding-block: 3rem;
+}
+.empty button {
+  cursor: pointer;
+  margin: 0.75rem 0 0;
+  min-height: var(--target-size);
+}
+.map-sheet + .map-sheet {
+  margin-block-start: 1rem;
+}
+header,
+.heading,
+.row,
+.pull,
+.meta,
+.authors,
+.base,
+.ci,
+.divider {
+  display: flex;
+  align-items: center;
+}
+header {
+  gap: 0.65rem;
+  margin-block-end: 1.25rem;
+}
+.mark,
+.inspect,
+h3 span,
+.divider time {
+  background: var(--accent-blue-bg);
+  color: var(--accent-blue);
+  border-radius: 0.4rem;
+  font-weight: 600;
+}
+.mark {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  flex: none;
+}
+h2,
+h3,
+strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+h2 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.authors {
+  margin-inline-start: auto;
+  gap: 0.23rem;
+  white-space: nowrap;
+}
+.authors i {
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  background: var(--color);
+  border-radius: 50%;
+}
+.authors i:last-child {
+  margin-inline-end: 0.25rem;
+}
+.chart {
+  position: relative;
+}
+.chart::before {
+  content: '';
+  position: absolute;
+  left: var(--time);
+  top: 1.25rem;
+  bottom: 0;
+  width: 1.5px;
+  background: linear-gradient(var(--border-strong) 0%, var(--ink-secondary) 55%, transparent);
+}
+.heading {
+  height: 2.5rem;
+  position: relative;
+}
+.base {
+  position: absolute;
+  left: calc(var(--time) - 1.65rem);
+  gap: 0.25rem;
+  background: var(--bg-surface-muted);
+  color: var(--ink-primary);
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.4rem;
+  max-width: var(--graph);
+  font-weight: 600;
+}
+h3 {
+  margin-left: calc(var(--time) + var(--graph));
+  font-size: 0.9375rem;
+}
+h3 span {
+  padding: 0.1rem 0.42rem;
+  margin-left: 0.25rem;
+  font-size: 0.8125rem;
+}
+.range {
+  margin-left: auto;
+}
+.pull {
+  gap: 0.35rem;
+  height: var(--pull);
+  position: relative;
+}
+.row {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 0.6rem;
+  padding-right: 0.45rem;
+}
+.row:hover,
+.selected .row,
+.checked .row,
+.row:focus-visible {
+  background: color-mix(in srgb, var(--color) 7%, transparent);
+}
+time {
+  flex: 0 0 var(--time);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding-right: 1rem;
+}
+.route,
+.node {
+  --offset: calc((var(--lane) + 1) * var(--step));
+}
+.route {
+  position: absolute;
+  left: var(--time);
+  top: 50%;
+  width: var(--offset);
+  color: var(--color);
+  pointer-events: none;
+  height: calc((var(--count) - var(--lane) - 0.5) * var(--pull) + var(--divider) / 2);
+}
+.future {
+  position: absolute;
+  inset: 1.25rem -1px 0 0.5rem;
+  border-right: 2px dashed;
+  border-top: 2px dashed;
+  border-top-right-radius: 0.6rem;
+}
+.future::before {
+  content: '';
+  position: absolute;
+  left: -0.5rem;
+  bottom: 100%;
+  height: 1.35rem;
+  width: 0.5rem;
+  border-left: 2px dashed;
+  border-bottom: 2px dashed;
+  border-bottom-left-radius: 0.6rem;
+}
+.past {
+  position: absolute;
+  left: calc(100% - 1px);
+  top: 100%;
+  height: calc(var(--divider) / 2 + (var(--end) + 0.5) * var(--event));
+  width: 2px;
+  background: currentColor;
+  opacity: 0.6;
+}
+.past::before,
+.link-line::before,
+.node::before {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  width: 0.7rem;
+  height: 0.7rem;
+  background: var(--bg-surface);
+  border: 2px solid currentColor;
+  transform: translate(-50%, -50%);
+}
+.past::before {
+  left: 50%;
+  background: currentColor;
+  border-color: var(--bg-surface);
+}
+.link-line {
+  position: relative;
+  flex: 0 0 calc(var(--graph) - 0.75rem);
+  height: 1px;
+  color: var(--color);
+  background: color-mix(in srgb, currentColor 45%, transparent);
+  margin-right: 0.75rem;
+}
+.pull:hover .future,
+.pull:focus-within .future,
+.selected .future {
+  border-style: solid solid none none;
+}
+.pull:hover .future::before,
+.pull:focus-within .future::before,
+.selected .future::before {
+  border-style: none none solid solid;
+}
+.pull:hover .past,
+.pull:focus-within .past,
+.selected .past {
+  opacity: 1;
+}
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: 50%;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--color) 75%, var(--ink-primary));
+  background: color-mix(in srgb, var(--color) 12%, var(--bg-surface));
+  font-weight: 600;
+  outline: 1px solid color-mix(in srgb, var(--color) 50%, transparent);
+  margin-right: 0.85rem;
+}
+.avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.copy {
+  min-width: 0;
+  flex: 1;
+}
+strong,
+.branch,
+.login,
+.base span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+strong {
+  font-size: 0.9375rem;
+}
+.meta {
+  gap: 0.4rem;
+  margin-top: 0.1rem;
+}
+.login {
+  flex-shrink: 0;
+  max-width: 45%;
+}
+.branch {
+  color: color-mix(in srgb, var(--color) 75%, var(--ink-primary));
+  background: color-mix(in srgb, var(--color) 10%, transparent);
+  border-radius: 0.28rem;
+  padding: 0 0.3rem;
+}
+.ci {
+  gap: 0.35rem;
+  margin-left: 0.7rem;
+}
+.ci[data-state='passing'] {
+  color: var(--accent-emerald);
+}
+.ci[data-state='failing'] {
+  color: var(--accent-red);
+}
+.ci[data-state='pending'] {
+  color: var(--accent-amber);
+}
+progress {
+  appearance: none;
+  border: none;
+  background: var(--bg-surface-muted);
+  border-radius: 1rem;
+  overflow: hidden;
+  inline-size: 3.5rem;
+  height: 0.35rem;
+}
+progress::-webkit-progress-bar {
+  background: var(--bg-surface-muted);
+}
+progress::-webkit-progress-value {
+  background: var(--accent-amber);
+  border-radius: 1rem;
+}
+progress::-moz-progress-bar {
+  background: var(--accent-amber);
+  border-radius: 1rem;
+}
+.inspect {
+  margin-left: 0.85rem;
+  padding: 0.35rem 0.75rem;
+}
+.row:hover .inspect,
+.row:focus-visible .inspect {
+  background: var(--accent-blue);
+  color: var(--text-on-accent);
+}
+.divider {
+  height: var(--divider);
+  background: linear-gradient(to right, var(--accent-blue), transparent) no-repeat left center /
+    100% 1px;
+}
+.divider time {
+  padding: 0.12rem 0.35rem;
+  text-align: center;
+  flex-basis: calc(var(--time) - 0.9rem);
+}
+.divider span {
+  margin-left: calc(var(--graph) + 0.9rem);
+  background: var(--bg-surface);
+  padding-inline: 0.55rem;
+}
+.event {
+  height: var(--event);
+}
+.event strong {
+  font-weight: 500;
+}
+.node {
+  position: relative;
+  flex: 0 0 var(--graph);
+  color: var(--color);
+}
+.node::before,
+.node .avatar {
+  left: var(--offset);
+}
+.node .avatar {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 1.3rem;
+  height: 1.3rem;
+  outline-color: var(--color);
+}
+.action {
+  margin-left: 0.85rem;
+}
+
+@media (max-width: 1023px) {
+  .activity-map {
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+}
+
+@container (max-width: 50rem) {
+  .map-sheet {
+    --step: 1.35rem;
+    padding: 1rem;
+  }
+  progress,
+  .ci :deep(svg) {
+    display: none;
+  }
+  .inspect {
+    padding-inline: 0.5rem;
+    margin-left: 0.5rem;
+  }
+}
+@container (max-width: 41rem) {
+  .map-sheet {
+    --time: 0rem;
+    --step: 1.1rem;
+    padding: 0.9rem;
+  }
+  .chart {
+    margin-left: 0.4rem;
+  }
+  .base {
+    left: -0.4rem;
+  }
+  .divider time,
+  .row > .avatar,
+  .row .inspect {
+    display: none;
+  }
+  .divider span {
+    margin-left: var(--graph);
+  }
+  .node .avatar {
+    width: 1rem;
+    height: 1rem;
+    font-size: 0.8125rem;
+  }
+  .row {
+    padding-right: 0;
+  }
+
+  .row time {
+    position: absolute;
+    right: 0;
+    bottom: 0.3rem;
+    padding-right: 0;
+    white-space: nowrap;
+  }
+  .ci,
+  .action {
+    align-self: flex-start;
+    padding-top: 0.5rem;
+    text-align: right;
+  }
+}
+@container (max-width: 29rem) {
+  .map-sheet {
+    --step: 0.87rem;
+    --pull: 5rem;
+    --event: 4.6rem;
+    padding: 0.75rem;
+  }
+  header {
+    gap: 0.4rem;
+    margin-bottom: 0.55rem;
+  }
+  .authors i {
+    display: none;
+  }
+  .ci,
+  .action {
+    position: absolute;
+    left: var(--graph);
+    bottom: 0.3rem;
+    margin: 0;
+    padding: 0;
+  }
+  .copy {
+    padding-bottom: 1.1rem;
+  }
+
+  .heading {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 2.5rem;
+  }
+  .meta {
+    gap: 0.25rem;
+  }
+  .login {
+    max-width: 39%;
+  }
+  .ci {
+    white-space: nowrap;
+  }
+  h3 {
+    font-size: 0.8125rem;
+  }
+}
+</style>

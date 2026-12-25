@@ -80,6 +80,7 @@ fragment PrFields on PullRequest {
   }
   author {
     login
+    avatarUrl(size: 72)
   }
   labels(first: 20) {
     nodes {
@@ -94,6 +95,7 @@ fragment PrFields on PullRequest {
       submittedAt
       author {
         login
+        avatarUrl(size: 48)
       }
     }
   }
@@ -121,6 +123,13 @@ fragment PrFields on PullRequest {
     nodes {
       commit {
         committedDate
+        messageHeadline
+        author {
+          user {
+            login
+            avatarUrl(size: 48)
+          }
+        }
         statusCheckRollup {
           state
           contexts(first: 100) {

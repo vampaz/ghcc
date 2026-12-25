@@ -7,7 +7,9 @@
       'compact-inspector-open': !isDesktop && inspector.status !== 'closed',
     }"
   >
-    <a href="#action-queue" class="skip-link visually-hidden">Skip to action queue</a>
+    <a href="#action-queue" class="skip-link visually-hidden"
+      >Skip to {{ activityMap ? 'activity map' : 'action queue' }}</a
+    >
 
     <AppHeader
       @open-history="openHistory"
@@ -63,6 +65,7 @@
           :snoozed="snoozed"
           :snoozed-count="snoozedPullRequests.length"
           :stale-only="staleOnly"
+          v-model:activity-map="activityMap"
           :group-by-mission="groupByMission"
           :mission-count="missions.length"
           :saved-presets="savedPresets"
@@ -127,7 +130,7 @@
         </div>
 
         <div
-          v-if="showWaitingRail"
+          v-if="showWaitingRail && !activityMap"
           class="mobile-section-switcher"
           role="group"
           aria-label="Dashboard sections"
@@ -169,7 +172,26 @@
           </button>
         </div>
 
+        <ActivityMap
+          v-if="activityMap"
+          :groups="activityGroups"
+          :fetched-at="snapshot?.fetchedAt"
+          :is-loading="clientState === 'initializing' && !snapshot"
+          :load-error="queueLoadError"
+          :has-filters="hasActiveFilters"
+          :now-ms="nowMs"
+          :selected-key="activeKey"
+          :checked-keys="checkedKeys"
+          :triage-states="triageStates"
+          @retry="fetchSnapshot(true)"
+          @clear="resetFilters"
+          @select="onSelectPr"
+          @snooze="onSnoozePr"
+          @unsnooze="onUnsnoozePr"
+        />
+
         <div
+          v-else
           class="dashboard-grid"
           :class="{ 'single-column': !showWaitingRail }"
           :data-mobile-section="showWaitingRail ? mobileSection : 'queue'"
@@ -327,7 +349,7 @@
       />
 
       <aside
-        v-if="isDesktop && inspector.status === 'closed'"
+        v-if="!activityMap && isDesktop && inspector.status === 'closed'"
         class="inspector-placeholder"
         aria-label="Pull request details panel"
       >
@@ -533,6 +555,8 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import ActivityMap from '@/components/ActivityMap.vue';
+import { groupActivityPulls } from '@/utils/activity-map';
 import ActionQueue from '@/components/ActionQueue.vue';
 import AppHeader from '@/components/AppHeader.vue';
 import HistoryDialog from '@/components/HistoryDialog.vue';
@@ -909,6 +933,7 @@ const {
   snoozed,
   staleOnly,
   groupByMission,
+  activityMap,
   selectedPrKey,
   bulkKeys,
   applyFilters,
@@ -1543,6 +1568,13 @@ const primaryQueuePulls = computed<PrView[]>(() => {
   return staleOnly.value ? result.filter((pr) => pr.idleDays > 3) : result;
 });
 
+const activityGroups = computed(() => groupActivityPulls(primaryQueuePulls.value));
+const navigationPulls = computed(() =>
+  activityMap.value
+    ? activityGroups.value.flatMap((group) => group.pulls)
+    : primaryQueuePulls.value,
+);
+
 watch(repoScopedPulls, (nextPulls) => {
   if (checkedKeys.value.size === 0) {
     return;
@@ -1606,7 +1638,9 @@ function focusQueueStart(): void {
     if (document.activeElement && document.activeElement !== document.body) {
       return;
     }
-    const trigger = document.querySelector<HTMLButtonElement>('.action-queue .pr-card-trigger');
+    const trigger = document.querySelector<HTMLButtonElement>(
+      '.action-queue .pr-card-trigger, .activity-map [data-pr-key]',
+    );
     if (trigger) {
       trigger.focus();
       return;
@@ -1625,7 +1659,7 @@ function onToggleCheck(pr: PrView, shiftKey: boolean): void {
   }
   const next = new Set(checkedKeys.value);
   if (shiftKey && lastCheckedKey.value) {
-    const list = primaryQueuePulls.value;
+    const list = navigationPulls.value;
     const fromIdx = list.findIndex((p) => p.key === lastCheckedKey.value);
     const toIdx = list.findIndex((p) => p.key === pr.key);
     if (fromIdx >= 0 && toIdx >= 0) {
@@ -1989,7 +2023,7 @@ const hasActiveFilters = computed<boolean>(() => {
     drafts.value ||
     snoozed.value ||
     staleOnly.value ||
-    groupByMission.value
+    (!activityMap.value && groupByMission.value)
   );
 });
 
@@ -2221,10 +2255,19 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
       },
     },
     {
+      id: 'app:activity-map',
+      category: 'App',
+      title: activityMap.value ? 'Return to queue' : 'Show activity map',
+      run: () => {
+        activityMap.value = !activityMap.value;
+      },
+    },
+    {
       id: 'app:missions',
       category: 'App',
       title: groupByMission.value ? 'Ungroup missions (flat queue)' : 'Group queue by mission',
       run: () => {
+        activityMap.value = false;
         groupByMission.value = !groupByMission.value;
       },
     },
@@ -2303,7 +2346,7 @@ function onSelectPrByKey(prKey: string): void {
 }
 
 function focusCardByIndex(index: number): void {
-  const list = primaryQueuePulls.value;
+  const list = navigationPulls.value;
   const item = list[index];
   if (!item) {
     return;
@@ -2320,7 +2363,7 @@ function isShortcutContext(): boolean {
   if (!active || active === document.body || !(active instanceof HTMLElement)) {
     return true;
   }
-  if (active.dataset.prKey) {
+  if (active.dataset.prKey || active.dataset.activityKey || active.matches('.map-toggle')) {
     return true;
   }
   return Boolean(active.closest('.action-queue'));
@@ -2329,7 +2372,7 @@ function isShortcutContext(): boolean {
 function focusedOrVisibleKey(): string | null {
   const focused =
     document.activeElement instanceof HTMLElement
-      ? document.activeElement.dataset.prKey
+      ? (document.activeElement.dataset.prKey ?? document.activeElement.dataset.activityKey)
       : undefined;
   if (focused) {
     return focused;
@@ -2349,7 +2392,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 const PROTECTED_INSPECTOR_SELECTOR =
-  '.inspector-dialog, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .reviewer-load-panel, .filter-bar, .kpi-strip, .ship-radar-dialog, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .card-actions-popover, .header-settings-popover, .shortcuts-popover, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn, .read-only-btn, .toast-stack';
+  '.inspector-dialog, .activity-map .row, .activity-map .snooze-picker, .pr-card, .ready-item, .waiting-item, .recent-changes-strip, .reviewer-load-panel, .filter-bar, .kpi-strip, .ship-radar-dialog, .merge-confirm-dialog, .mermaid-fullscreen-dialog, .command-palette-dialog, .card-actions-popover, .header-settings-popover, .shortcuts-popover, .merge-menu-popover, .label-picker-popover, .snooze-picker-popover, .reviewer-picker-popover, .preset-picker-popover, .bulk-action-bar, .refresh-btn, .read-only-btn, .toast-stack';
 let lastPointerDownProtected = false;
 
 function isProtectedInspectorTarget(target: EventTarget | null): boolean {
@@ -2490,7 +2533,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     return;
   }
 
-  const queue = primaryQueuePulls.value;
+  const queue = navigationPulls.value;
   if (event.key === 'j' || event.key === 'k') {
     if (queue.length === 0) {
       return;
@@ -2498,7 +2541,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     event.preventDefault();
     const focusedKey =
       document.activeElement instanceof HTMLElement
-        ? document.activeElement.dataset.prKey
+        ? (document.activeElement.dataset.prKey ?? document.activeElement.dataset.activityKey)
         : undefined;
     const currentKey = focusedKey ?? cursorKey.value;
     const currentIdx = currentKey ? queue.findIndex((p) => p.key === currentKey) : -1;

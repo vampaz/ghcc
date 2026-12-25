@@ -66,6 +66,29 @@ function mapReviewDecision(raw: RawReviewDecision): PrReviewInfo['decision'] {
   return 'none';
 }
 
+function latestReview(raw: RawPullRequest): PrView['latestReview'] {
+  let latest: PrView['latestReview'];
+  for (const review of raw.latestReviews.nodes) {
+    if (
+      !review?.submittedAt ||
+      !review.author ||
+      review.state === 'PENDING' ||
+      review.state === 'DISMISSED'
+    ) {
+      continue;
+    }
+    if (!latest || Date.parse(review.submittedAt) > Date.parse(latest.submittedAt)) {
+      latest = {
+        state: review.state,
+        submittedAt: review.submittedAt,
+        author: review.author.login,
+        avatarUrl: review.author.avatarUrl,
+      };
+    }
+  }
+  return latest;
+}
+
 function deriveReviewInfo(
   raw: RawPullRequest,
   sources: PrSource[],
@@ -360,6 +383,15 @@ export async function normalizePullRequests(
       title: raw.title,
       url: raw.url,
       author: raw.author?.login ?? (sources.includes('authored') ? options.viewerLogin : 'ghost'),
+      authorAvatarUrl: raw.author?.avatarUrl,
+      latestCommit: lastCommit?.messageHeadline
+        ? {
+            headline: lastCommit.messageHeadline,
+            author: lastCommit.author?.user?.login,
+            avatarUrl: lastCommit.author?.user?.avatarUrl,
+          }
+        : undefined,
+      latestReview: latestReview(raw),
       baseRefName: raw.baseRefName,
       headRefName: raw.headRefName,
       headRefOid: raw.headRefOid,

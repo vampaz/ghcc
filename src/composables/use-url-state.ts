@@ -134,6 +134,7 @@ export function parseFiltersFromSearch(search: string): DashboardFilters {
 export interface DeepLinkState {
   prKey: string | null;
   bulkKeys: string[];
+  activityMap?: boolean;
 }
 
 export function parseDeepLinkFromSearch(search: string): DeepLinkState {
@@ -147,7 +148,7 @@ export function parseDeepLinkFromSearch(search: string): DeepLinkState {
         .filter(Boolean),
     ),
   );
-  return { prKey, bulkKeys };
+  return { prKey, bulkKeys, ...(params.get('layout') === 'map' && { activityMap: true }) };
 }
 
 export function serializeFiltersToSearch(
@@ -181,6 +182,9 @@ export function serializeFiltersToSearch(
   if (filters.groupByMission) {
     params.set('group', 'missions');
   }
+  if (deepLink?.activityMap) {
+    params.set('layout', 'map');
+  }
   if (deepLink?.prKey) {
     params.set('pr', deepLink.prKey);
   }
@@ -200,6 +204,7 @@ export function useUrlState() {
   const snoozed = ref<boolean>(false);
   const staleOnly = ref<boolean>(false);
   const groupByMission = ref<boolean>(false);
+  const activityMap = ref(false);
   const selectedPrKey = ref<string | null>(null);
   const bulkKeys = ref<string[]>([]);
   const hydrated = ref<boolean>(false);
@@ -221,6 +226,7 @@ export function useUrlState() {
     }
     applyFilters(parseFiltersFromSearch(window.location.search));
     const deepLink = parseDeepLinkFromSearch(window.location.search);
+    activityMap.value = Boolean(deepLink.activityMap);
     selectedPrKey.value = deepLink.prKey;
     bulkKeys.value = deepLink.bulkKeys;
   }
@@ -246,6 +252,7 @@ export function useUrlState() {
       snoozed,
       staleOnly,
       groupByMission,
+      activityMap,
       selectedPrKey,
       bulkKeys,
     ],
@@ -264,7 +271,7 @@ export function useUrlState() {
           staleOnly: staleOnly.value,
           groupByMission: groupByMission.value,
         },
-        { prKey: selectedPrKey.value, bulkKeys: bulkKeys.value },
+        { prKey: selectedPrKey.value, bulkKeys: bulkKeys.value, activityMap: activityMap.value },
       );
       const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
       if (
@@ -296,6 +303,7 @@ export function useUrlState() {
     snoozed,
     staleOnly,
     groupByMission,
+    activityMap,
     selectedPrKey,
     bulkKeys,
     applyFilters,
