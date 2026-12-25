@@ -12,6 +12,7 @@ A local and self-hosted web dashboard for pull requests you authored, pull reque
 - **Read-only by default**: A header toggle keeps every git write control disabled—branch sync, CI re-run, draft toggles, merge, and bulk Start/Retry—while bulk **Pin** and **Snooze** stay available because they only change local triage state. The preference persists per browser session via `sessionStorage` (`ghcc:read-only`) and defaults to read-only ON.
 - **Cross-repo & CI intelligence**: **Shared CI Outage** banner when 3+ independent PRs in a repository fail the same check; poll-over-poll **Flake Tracker** detecting fail/pass flips on identical commit SHAs (`flaky CI` card badge and `flaky · N×` check badges); **Missions** grouping (`?group=missions`) linking cross-repo tickets, stacked branches, and `Depends on ...` merge-order hints; and **Blast Radius** file-overlap detection (cached per commit SHA) with warnings in the inspector and merge confirmation dialog.
 - **Live mission-control awareness**: Poll-over-poll **What just changed** activity strip and opt-in browser notifications (`Alerts`), two-step **Arm when green** / **Disarm** GitHub Auto-Merge controls in the inspector, **Reviewer Load** bottleneck panel (`reviewer:<login>` filtering + lightest-loaded sorting in `ReviewerPicker`), and on-demand **Ship / Deploy Radar** (`/api/ship-radar`) tracking unshipped merged PRs and high-attention labels since the latest release or tag.
+- **Progressive loading** — The dashboard shows cached PRs while refreshing. On a cold start, authored PRs, review requests and repository results appear as they arrive. Draft comparisons and file overlaps follow. Only complete snapshots enter history.
 - **Live polling & theme**: Configurable auto-refresh (`60s` default; `60s`, `120s`, or `5m`) with tab-focus catch-up plus manual refresh (`r`), GraphQL (`GQL`) and REST (`REST`) rate-limit indicators, live refresh status, and light/dark mode toggle.
 
 ## Choose Your Setup
@@ -272,7 +273,7 @@ Playwright builds the app and starts `node scripts/start.mjs` on `http://127.0.0
 ## API Routes
 
 - `GET /api/health` — verifies GitHub auth status, active login, and token source (`gh-cli` or `env`)
-- `GET /api/snapshot` — returns normalized pull request buckets, counts, rate limits, and warnings (supports `ETag` / `304`, `?wait=1` for in-flight refreshes, and `X-GHCC-Refreshing: 1`)
+- `GET /api/snapshot` — returns normalized pull request buckets, counts, rate limits, and warnings (supports `ETag` / `304`, `?wait=1` for in-flight refreshes, and `X-GHCC-Refreshing: 1`). The dashboard opts in with `X-GHCC-Progressive: 1` on first load. While a response has `partial: true`, repeat the request with `?wait=1` and its ETag in `If-None-Match` to receive the next update.
 - `POST /api/refresh` — forces a snapshot refresh (same-origin protected, 10s cooldown)
 - `GET /api/pull/{owner}/{repo}/{number}` — loads sanitized PR description HTML/excerpt, full checks (up to 100), reviewers, and last 5 timeline items for the inspector
 - `POST /api/pull/{owner}/{repo}/{number}/update-branch` — merges the base branch into a behind pull request branch via GitHub's `update-branch` API (same-origin protected)

@@ -162,6 +162,48 @@ describe('API routes (mocked fetch)', () => {
     expect(first.headers.get('x-ghcc-refreshing')).toBeNull();
   });
 
+  it('keeps progressive snapshots out of metrics and sends the final result after the preview', async () => {
+    await setupRuntime(vi.fn<typeof fetch>());
+    const { githubClient } = getRuntime();
+    const review = Promise.withResolvers<void>();
+    const base = { rateLimit: null, cost: 1, warnings: [] };
+    githubClient.fetchAuthoredPulls = async () => ({
+      ...base,
+      login: VIEWER_LOGIN,
+      pullRequests: [fixtureNoCiRollup],
+    });
+    githubClient.fetchReviewQueue = async () => {
+      await review.promise;
+      return { ...base, pullRequests: [] };
+    };
+    githubClient.fetchRepoPulls = async () => ({ ...base, pullRequests: [] });
+    githubClient.fetchPullFilesBatch = async () => ({ filesByKey: {}, rateLimit: null });
+    const record = vi.spyOn(metricsStore, 'record').mockResolvedValue(undefined);
+    try {
+      const url = 'http://127.0.0.1:4321/api/snapshot';
+      const headers = { 'x-ghcc-progressive': '1' };
+      const first = await getSnapshot(makeApiContext(new Request(url, { headers })));
+      expect(first.headers.get('x-ghcc-refreshing')).toBe('1');
+      expect(first.headers.get('cache-control')).toBe('no-store');
+      expect((await first.json()).partial).toBe(true);
+      expect(record).not.toHaveBeenCalled();
+      const last = getSnapshot(
+        makeApiContext(
+          new Request(url + '?wait=1', {
+            headers: { ...headers, 'if-none-match': first.headers.get('etag')! },
+          }),
+        ),
+      );
+      review.resolve();
+      const result = await last;
+      expect(result.headers.get('x-ghcc-refreshing')).toBeNull();
+      expect((await result.json()).partial).toBeUndefined();
+      expect(record).toHaveBeenCalledTimes(1);
+    } finally {
+      record.mockRestore();
+    }
+  });
+
   it('signals x-ghcc-refreshing on stale warm-start and awaits fresh snapshot on ?wait=1', async () => {
     let nowMs = FIXTURE_NOW_MS;
     const dir = await mkdtemp(join(tmpdir(), 'ghcc-api-swr-'));

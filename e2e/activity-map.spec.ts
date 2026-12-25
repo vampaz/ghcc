@@ -6,6 +6,52 @@ const pr = makePrView({
   latestReview: { state: 'CHANGES_REQUESTED', author: 'ana', submittedAt: '2026-11-24T11:00:00Z' },
 });
 
+test('adds repositories progressively and keeps the selected view while loading', async ({
+  page,
+}) => {
+  const snapshot = makeSnapshot();
+  const second = Promise.withResolvers<void>();
+  const final = Promise.withResolvers<void>();
+  const received: (string | undefined)[] = [];
+  await page.route('**/api/presets', (route) => route.fulfill({ json: { presets: [] } }));
+  await page.route('**/api/snapshot*', async (route) => {
+    const headers = route.request().headers();
+    expect(headers['x-ghcc-progressive']).toBe('1');
+    received.push(headers['if-none-match']);
+    const step = received.length;
+    if (step > 1) expect(route.request().url()).toContain('?wait=1');
+    if (step === 2) await second.promise;
+    if (step === 3) {
+      await final.promise;
+      await route.fulfill({ json: snapshot, headers: { etag: '"done"' } });
+      return;
+    }
+    await route.fulfill({
+      headers: { etag: '"' + step + '"', 'x-ghcc-refreshing': '1' },
+      json: { ...snapshot, partial: true, pullRequests: snapshot.pullRequests.slice(0, step) },
+    });
+  });
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto('/');
+  const queue = page.locator('.action-queue .pr-card-trigger');
+  await expect(queue).toHaveCount(1);
+  const status = page.locator('.freshness-text');
+  await expect(status).toContainText('Loading PRs');
+  expect(await status.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole('button', { name: 'Activity map' }).click();
+  const map = page.locator('.activity-map [data-pr-key]');
+  await expect(map).toHaveCount(1);
+  await map.first().focus();
+  second.resolve();
+  await expect(map).toHaveCount(2);
+  await expect(map.first()).toBeFocused();
+  final.resolve();
+  await expect(map).toHaveCount(4);
+  await expect(page.locator('.freshness-pill')).not.toContainText('Loading PRs');
+  expect(received).toEqual([undefined, '"1"', '"2"']);
+});
+
 test('maps filtered PRs and opens the existing inspector from activity', async ({ page }) => {
   const snapshot = makeSnapshot();
   snapshot.pullRequests[0] = pr;

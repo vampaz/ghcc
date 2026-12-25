@@ -25,6 +25,7 @@
             <template v-if="clientState === 'initializing' && !fetchedAt">
               Loading from GitHub…
             </template>
+            <template v-else-if="isRefreshing && partial"> Loading PRs… </template>
             <template v-else-if="isRefreshing"> Refreshing… </template>
             <template v-else-if="clientState === 'offline'">
               Offline<template v-if="fetchedAt">
@@ -330,6 +331,7 @@ import { formatRelativeAge, formatResetCountdown } from '@/utils/format';
 
 interface Props {
   viewerLogin?: string;
+  partial?: boolean;
   fetchedAt?: string;
   nowMs: number;
   nextRefreshAtMs?: number | null;

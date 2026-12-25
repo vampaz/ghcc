@@ -19,7 +19,11 @@ export const GET: APIRoute = async ({ request }) => {
   const { snapshotService, metricsStore } = getRuntime();
   const url = new URL(request.url);
   const waitForInFlight = url.searchParams.get('wait') === '1';
-  const result = await snapshotService.getSnapshot({ waitForInFlight });
+  const result = await snapshotService.getSnapshot({
+    waitForInFlight,
+    progressive: request.headers.get('x-ghcc-progressive') === '1',
+    afterEtag: request.headers.get('if-none-match'),
+  });
   const refreshingHeader: Record<string, string> = result.isRefreshing
     ? { 'x-ghcc-refreshing': '1' }
     : {};
@@ -37,14 +41,14 @@ export const GET: APIRoute = async ({ request }) => {
     });
   }
 
-  void metricsStore.record(result.snapshot);
+  if (!result.isRefreshing) void metricsStore.record(result.snapshot);
 
   return new Response(JSON.stringify(result.snapshot), {
     status: 200,
     headers: {
       'content-type': 'application/json; charset=utf-8',
       etag: result.etag,
-      'cache-control': 'no-cache',
+      'cache-control': result.isRefreshing ? 'no-store' : 'no-cache',
       ...refreshingHeader,
     },
   });

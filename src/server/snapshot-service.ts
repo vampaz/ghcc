@@ -145,6 +145,8 @@ export interface SnapshotServiceDeps {
 
 export interface GetSnapshotOptions {
   waitForInFlight?: boolean;
+  progressive?: boolean;
+  afterEtag?: string | null;
 }
 
 export interface SnapshotService {
@@ -173,6 +175,25 @@ function dedupeWarnings(warnings: SnapshotWarning[]): SnapshotWarning[] {
   return out;
 }
 
+// Share each new preview with current waiters. Slow clients can skip straight to the latest one.
+function createProgress() {
+  let latest: SnapshotResult | undefined;
+  let next = Promise.withResolvers<SnapshotResult>();
+  return {
+    publish(snapshot: SnapshotResponse) {
+      const etag = computeSnapshotEtag(snapshot);
+      if (latest?.etag === etag) return;
+      latest = { snapshot, etag, isRefreshing: true };
+      next.resolve(latest);
+      next = Promise.withResolvers<SnapshotResult>();
+    },
+    read(final: Promise<SnapshotResult>, afterEtag?: string | null) {
+      if (latest && latest.etag !== afterEtag) return Promise.resolve(latest);
+      return Promise.race([next.promise, final]);
+    },
+  };
+}
+
 export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotService {
   const now = deps.now ?? (() => Date.now());
 
@@ -186,6 +207,7 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
   let lastGraphqlLimit: RateLimitBucket | null = null;
   let lastCoreLimit: RateLimitBucket | null = null;
   let inFlight: Promise<SnapshotResult> | null = null;
+  let progress: ReturnType<typeof createProgress> | undefined;
 
   let cachedReviewQueue: {
     fetchedAtMs: number;
@@ -307,7 +329,10 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
     return result;
   }
 
-  async function runFetch(isManual: boolean): Promise<SnapshotResult> {
+  async function runFetch(
+    isManual: boolean,
+    previews?: ReturnType<typeof createProgress>,
+  ): Promise<SnapshotResult> {
     const startMs = now();
     const hadCachedData = Boolean(cachedResult && cachedResult.snapshot.pullRequests.length > 0);
     const hadAnySnapshot = cachedResult !== null;
@@ -349,6 +374,36 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
       warnings.push(...authored.warnings);
 
       let reviewPulls: RawPullRequest[] = [];
+      async function publishPreview(repoPulls: RawPullRequest[] = []): Promise<void> {
+        if (!previews) return;
+        const inputs = mergeRawPullRequests(authored.pullRequests, reviewPulls, repoPulls);
+        if (!inputs.length) return;
+        const normalized = await normalizePullRequests(inputs, {
+          viewerLogin: lastLogin,
+          stateStore: deps.stateStore,
+          nowMs: startMs,
+          preview: true,
+        });
+        const triageMap = await deps.stateStore.getTriageMap().catch(() => ({}));
+        const triaged = applyTriageToPullRequests(normalized.pullRequests, triageMap, {
+          nowMs: startMs,
+          pruneClosed: false,
+        });
+        const { pullRequests, missions } = deriveMissions(triaged.pullRequests);
+        previews.publish({
+          partial: true,
+          fetchedAt: new Date(startMs).toISOString(),
+          viewer: { login: lastLogin },
+          state: 'ready',
+          counts: computeCounts(pullRequests),
+          pullRequests,
+          missions,
+          rateLimit: { graphql: lastGraphqlLimit, core: lastCoreLimit },
+          warnings: [...warnings],
+        });
+      }
+
+      await publishPreview();
       const canReuseReviewQueue =
         !isManual &&
         cachedReviewQueue !== null &&
@@ -386,6 +441,7 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
         }
       }
 
+      if (reviewPulls.length) await publishPreview();
       const activeRepos = Array.from(
         new Set(
           [...authored.pullRequests, ...reviewPulls]
@@ -459,6 +515,7 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
                   });
                 }
               }
+              await publishPreview(collected);
             }
           }
 
@@ -770,11 +827,13 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
     }
   }
 
-  function triggerFetch(isManual: boolean): Promise<SnapshotResult> {
+  function triggerFetch(isManual: boolean, progressive = false): Promise<SnapshotResult> {
     if (inFlight) {
       return inFlight;
     }
-    inFlight = runFetch(isManual).finally(() => {
+    progress = progressive && !cachedResult ? createProgress() : undefined;
+    inFlight = runFetch(isManual, progress).finally(() => {
+      progress = undefined;
       inFlight = null;
     });
     return inFlight;
@@ -787,7 +846,9 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
       await hydrateFromDiskIfNeeded(currentMs);
 
       if (options.waitForInFlight && inFlight) {
-        return inFlight;
+        return options.progressive && progress
+          ? progress.read(inFlight, options.afterEtag)
+          : inFlight;
       }
 
       if (wasIdle && cachedResult) {
@@ -823,7 +884,11 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
         };
       }
 
-      return triggerFetch(false);
+      const final = triggerFetch(false, options.progressive);
+      if (options.progressive && cachedResult && lastSnapshotAtMs > 0) {
+        return { ...cachedResult, isRefreshing: true };
+      }
+      return options.progressive && progress ? progress.read(final, options.afterEtag) : final;
     },
 
     async forceRefresh(): Promise<SnapshotResult> {

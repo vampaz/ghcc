@@ -59,6 +59,7 @@ export interface NormalizeOptions {
   nowMs?: number;
   draftBehindByKey?: ReadonlyMap<string, boolean>;
   bypassMergeabilityCache?: boolean;
+  preview?: boolean;
 }
 
 function mapReviewDecision(raw: RawReviewDecision): PrReviewInfo['decision'] {
@@ -377,6 +378,7 @@ export async function normalizePullRequests(
       probeBudget,
       isBehindBase: options.draftBehindByKey?.get(key),
       bypassCache: options.bypassMergeabilityCache,
+      preview: options.preview,
     });
     if (resolvedMerge.merge.source === 'cached') {
       hasCachedMergeability = true;

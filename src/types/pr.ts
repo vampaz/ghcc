@@ -214,6 +214,7 @@ export interface FlakyCheckSummary {
 }
 
 export interface SnapshotResponse {
+  partial?: true;
   fetchedAt: string;
   viewer: { login: string };
   state: SnapshotState;

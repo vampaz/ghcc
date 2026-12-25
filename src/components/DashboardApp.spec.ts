@@ -1806,6 +1806,41 @@ describe('DashboardApp', () => {
     }
   });
 
+  it('updates an open merge confirmation when file overlaps arrive after the initial PRs', async () => {
+    const final = Promise.withResolvers<Response>();
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      if (input === '/api/presets') return Response.json({ presets: [] });
+      if (input === '/api/snapshot?wait=1') return final.promise;
+      return Response.json(makeSnapshot({ partial: true }), {
+        headers: { etag: '"preview"', 'x-ghcc-refreshing': '1' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const wrapper = mountWithDeps(DashboardApp, { attachTo: document.body });
+    await flushPromises();
+    await wrapper.find('button[aria-label="Squash — acme/web-app#202"]').trigger('click');
+    await flushPromises();
+    const dialog = wrapper.find('.merge-confirm-dialog');
+    expect(dialog.text()).toContain('Dependency and file overlap checks are still loading');
+    const snapshot = makeSnapshot();
+    snapshot.pullRequests[1]!.overlaps = [
+      {
+        prKey: 'acme/web-app#77',
+        number: 77,
+        author: 'leo',
+        isDraft: false,
+        title: 'Update styles',
+        sharedCount: 1,
+        sharedFiles: ['tokens.css'],
+      },
+    ];
+    final.resolve(Response.json(snapshot));
+    await flushPromises();
+    expect(dialog.text()).toContain('tokens.css');
+    expect(dialog.text()).not.toContain('still loading');
+    wrapper.unmount();
+  });
+
   it('shows refreshing state and immediately follows x-ghcc-refreshing with ?wait=1, and aligns next poll to fetchedAt', async () => {
     vi.useFakeTimers();
     try {

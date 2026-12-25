@@ -19,6 +19,7 @@ export interface MergeabilityContext {
   probeBudget?: { remaining: number };
   isBehindBase?: boolean;
   bypassCache?: boolean;
+  preview?: boolean;
 }
 
 export interface ResolvedMergeability {
@@ -92,6 +93,17 @@ export async function resolveMergeability(
   const nowMs = ctx.nowMs ?? Date.now();
   const nowIso = new Date(nowMs).toISOString();
   const prKey = `${raw.repository.nameWithOwner}#${raw.number}`;
+
+  // A loading preview must never write to the cache or consume the REST probe budget.
+  if (ctx.preview) {
+    return {
+      merge: {
+        state: mapMergeState(raw, raw.mergeable, raw.mergeStateStatus, ctx.isBehindBase),
+        source: raw.mergeable === 'UNKNOWN' ? 'unknown' : 'fresh',
+      },
+      effectiveMergeStateStatus: raw.mergeStateStatus,
+    };
+  }
 
   // Rule 1: GraphQL mergeable when known -> persist under (headRefOid, baseRefOid) and return 'fresh'.
   if (raw.mergeable !== 'UNKNOWN') {

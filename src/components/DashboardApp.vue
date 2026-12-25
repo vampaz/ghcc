@@ -15,6 +15,7 @@
       @open-history="openHistory"
       @open-zen="openZen"
       :viewer-login="snapshot?.viewer.login"
+      :partial="snapshot?.partial"
       :fetched-at="snapshot?.fetchedAt"
       :now-ms="nowMs"
       :next-refresh-at-ms="nextRefreshAtMs"
@@ -179,7 +180,7 @@
           :connections="mapConnections"
           :dependencies-only="dependenciesOnly"
           :fetched-at="snapshot?.fetchedAt"
-          :is-loading="clientState === 'initializing' && !snapshot"
+          :is-loading="loadingPulls"
           :load-error="queueLoadError"
           :has-filters="hasActiveFilters"
           :now-ms="nowMs"
@@ -205,7 +206,7 @@
             :selected-key="activeKey"
             :checked-keys="checkedKeys"
             :now-ms="nowMs"
-            :is-loading="clientState === 'initializing' && !snapshot"
+            :is-loading="loadingPulls && !primaryQueuePulls.length"
             :load-error="queueLoadError"
             :active-bucket="bucket"
             :has-filters="hasActiveFilters"
@@ -852,9 +853,18 @@ const recentChanges = ref<SnapshotChangeEvent[]>([]);
 let previousDiffPulls: PrView[] | null = null;
 let previousDiffFetchedAt = '';
 
-watch(snapshot, (next) => {
-  if (!next) {
+watch(snapshot, (next, previous) => {
+  if (!next || next.partial) {
     return;
+  }
+  const confirmation = mergeConfirm.value;
+  if (previous?.partial && confirmation.status === 'open') {
+    const updated = next.pullRequests.find((pr) => pr.key === confirmation.pr.key);
+    if (updated && updated.headRefOid === confirmation.pr.headRefOid) {
+      mergeConfirm.value = { ...confirmation, pr: updated };
+    } else {
+      closeMergeConfirm();
+    }
   }
   if (previousDiffPulls && next.fetchedAt !== previousDiffFetchedAt) {
     const detected = diffSnapshots(previousDiffPulls, next.pullRequests, next.fetchedAt);
@@ -1354,6 +1364,9 @@ function missionSiblingsFor(pr: PrView | null): PrView[] {
 }
 
 function mergeDependencyWarningsFor(pr: PrView | null): string[] {
+  if (snapshot.value?.partial) {
+    return ['Dependency and file overlap checks are still loading.'];
+  }
   if (!pr?.mission) {
     return [];
   }
@@ -2040,6 +2053,11 @@ const hasActiveFilters = computed<boolean>(() => {
   );
 });
 
+const loadingPulls = computed(
+  () =>
+    clientState.value === 'initializing' ||
+    (clientState.value === 'refreshing' && !!snapshot.value?.partial),
+);
 const queueLoadError = computed<string | null>(() =>
   clientState.value === 'offline' && snapshot.value === null
     ? (offlineNotice.value?.message ?? 'The snapshot request failed.')

@@ -841,7 +841,7 @@ export function useDashboardState(
 
   let fetchInFlight = false;
   let pendingRefreshAfterSync = false;
-  let pendingWaitForServerRefresh = false;
+  let unmounted = false;
   let recentlyUpdatedTimer: number | null = null;
 
   function markRecentlyUpdated(): void {
@@ -906,6 +906,9 @@ export function useDashboardState(
         }
       } else {
         const headers: Record<string, string> = { Accept: 'application/json' };
+        if (!snapshot.value || snapshot.value.partial) {
+          headers['x-ghcc-progressive'] = '1';
+        }
         if (etag.value) {
           headers['If-None-Match'] = etag.value;
         }
@@ -946,7 +949,9 @@ export function useDashboardState(
         checkSummaryStates.value = {};
       }
       serverStillRefreshing =
-        !force && !options.waitForServer && response.headers.get('x-ghcc-refreshing') === '1';
+        !force &&
+        response.headers.get('x-ghcc-refreshing') === '1' &&
+        (!options.waitForServer || data.partial === true);
 
       snapshot.value = data;
       offlineNotice.value = null;
@@ -959,30 +964,27 @@ export function useDashboardState(
       ) {
         markRecentlyUpdated();
       }
+      if (data.partial) return;
       reconcileSyncStates(data);
       reconcileDraftStates(data);
       reconcileMergeStates(data);
       reconcileRerunStates(data);
       reconcileOpenInspector(data, force);
       announceSnapshot(data);
-
-      if (serverStillRefreshing) {
-        pendingWaitForServerRefresh = true;
-      }
     } catch {
       setOfflineNotice('unreachable', 'Local ghcc server is unreachable.');
       clientState.value = 'offline';
     } finally {
       fetchInFlight = false;
-      if (pendingRefreshAfterSync) {
-        pendingRefreshAfterSync = false;
-        pendingWaitForServerRefresh = false;
-        void fetchSnapshot(false);
-      } else if (pendingWaitForServerRefresh) {
-        pendingWaitForServerRefresh = false;
-        void fetchSnapshot(false, { waitForServer: true });
-      } else {
-        scheduleNextPoll();
+      if (!unmounted) {
+        if (pendingRefreshAfterSync) {
+          pendingRefreshAfterSync = false;
+          void fetchSnapshot(false);
+        } else if (serverStillRefreshing) {
+          void fetchSnapshot(false, { waitForServer: true });
+        } else {
+          scheduleNextPoll();
+        }
       }
     }
   }
@@ -2131,6 +2133,7 @@ export function useDashboardState(
   });
 
   onUnmounted(() => {
+    unmounted = true;
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     }

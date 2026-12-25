@@ -54,6 +54,91 @@ describe('snapshot-service & state machine', () => {
     };
   }
 
+  it('publishes cumulative PRs before draft and file checks without saving partial data', async () => {
+    const stateStore = await makeStateStore();
+    const tokenStore = makeTokenStore();
+    const review = Promise.withResolvers<void>();
+    const web = Promise.withResolvers<void>();
+    const api = Promise.withResolvers<void>();
+    const drafts = Promise.withResolvers<void>();
+    const files = Promise.withResolvers<void>();
+    const base = { rateLimit: null, cost: 1, warnings: [] };
+    const authored = makeBaseRawPr({ isDraft: true, baseRefOid: 'base' });
+    const requested = makeBaseRawPr({ id: 'api', repository: { nameWithOwner: 'acme/api' } });
+    const githubClient: GitHubClient = {
+      ...createGitHubClient({ tokenStore }),
+      fetchAuthoredPulls: vi.fn<GitHubClient['fetchAuthoredPulls']>(async () => ({
+        ...base,
+        login: VIEWER_LOGIN,
+        pullRequests: [authored],
+      })),
+      async fetchReviewQueue() {
+        await review.promise;
+        return { ...base, pullRequests: [requested] };
+      },
+      async fetchRepoPulls(_owner, repo) {
+        await (repo === 'api' ? api : web).promise;
+        return {
+          ...base,
+          pullRequests: [
+            makeBaseRawPr({
+              id: repo + '-extra',
+              number: 202,
+              repository: { nameWithOwner: 'acme/' + repo },
+            }),
+          ],
+        };
+      },
+      async compareDraftBranches() {
+        await drafts.promise;
+        return { rateLimit: null, behindByByKey: { 'acme/web-app#101': 3 } };
+      },
+      async fetchPullFilesBatch() {
+        await files.promise;
+        return {
+          rateLimit: null,
+          filesByKey: { 'acme/api#101': ['file.ts'], 'acme/api#202': ['file.ts'] },
+        };
+      },
+    };
+    const service = createSnapshotService({ githubClient, tokenStore, stateStore });
+    const first = await service.getSnapshot({ progressive: true });
+    expect(first.isRefreshing).toBe(true);
+    expect(first.snapshot.partial).toBe(true);
+    expect(first.snapshot.pullRequests).toHaveLength(1);
+    expect((await service.getSnapshot({ progressive: true })).etag).toBe(first.etag);
+    const complete = service.getSnapshot({ waitForInFlight: true });
+    let current = first;
+    for (const [index, gate] of [review, web, api].entries()) {
+      const next = service.getSnapshot({
+        progressive: true,
+        waitForInFlight: true,
+        afterEtag: current.etag,
+      });
+      gate.resolve();
+      current = await next;
+      expect(current.snapshot.partial).toBe(true);
+      expect(current.snapshot.pullRequests).toHaveLength(index + 2);
+    }
+    expect(await stateStore.getLastSnapshot()).toBeNull();
+    const last = service.getSnapshot({
+      progressive: true,
+      waitForInFlight: true,
+      afterEtag: current.etag,
+    });
+    drafts.resolve();
+    files.resolve();
+    const final = await last;
+    expect(final.etag).toBe((await complete).etag);
+    expect(final.snapshot.partial).toBeUndefined();
+    expect(final.snapshot.pullRequests.find((pr) => pr.isDraft)?.merge.state).toBe('behind');
+    expect(
+      final.snapshot.pullRequests.find((pr) => pr.key === 'acme/api#101')?.overlaps,
+    ).toHaveLength(1);
+    expect((await stateStore.getLastSnapshot())?.snapshot.pullRequests).toHaveLength(4);
+    expect(githubClient.fetchAuthoredPulls).toHaveBeenCalledTimes(1);
+  });
+
   it('follows explicit lifecycle transitions cleanly', () => {
     expect(transitionLifecycleState('idle', 'REQUEST', false)).toBe('loading');
     expect(transitionLifecycleState('loading', 'FETCH_OK', true)).toBe('ready');
@@ -129,6 +214,22 @@ describe('snapshot-service & state machine', () => {
     await service.getSnapshot();
     expect(fetchAuthoredPulls).toHaveBeenCalledTimes(2);
     expect(fetchReviewQueue).toHaveBeenCalledTimes(2);
+
+    const gate = Promise.withResolvers<void>();
+    fetchAuthoredPulls.mockImplementationOnce(async () => {
+      await gate.promise;
+      return { login: VIEWER_LOGIN, pullRequests: [], warnings: [], rateLimit: null, cost: 1 };
+    });
+    nowMs += 60_000;
+    const stale = await service.getSnapshot({ progressive: true });
+    expect(stale.isRefreshing).toBe(true);
+    expect(stale.snapshot.partial).toBeUndefined();
+    expect(stale.snapshot.pullRequests).toHaveLength(2);
+    const fresh = service.getSnapshot({ waitForInFlight: true });
+    gate.resolve();
+    expect((await fresh).snapshot.pullRequests).toHaveLength(1);
+    expect(fetchAuthoredPulls).toHaveBeenCalledTimes(3);
+    expect(fetchReviewQueue).toHaveBeenCalledTimes(3);
   });
 
   it('enforces 10s manual refresh cooldown and bypasses review-queue, repo, detail, and mergeability caches', async () => {
