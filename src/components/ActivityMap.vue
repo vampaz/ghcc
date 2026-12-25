@@ -13,181 +13,207 @@
       </template>
       <p v-else>No open pull requests to map.</p>
     </div>
-    <article v-for="group in charts" :key="group.repository" class="map-sheet">
-      <header>
-        <span class="mark"><CarbonIcon name="branch" :size="19" /></span>
-        <h2>{{ group.repository }}</h2>
-        <span class="authors">
-          <span class="author-dots" aria-hidden="true">
-            <i v-for="lane in group.authors.slice(0, 9)" :key="lane" :style="laneStyle(lane)"></i>
+    <div
+      v-else
+      ref="surface"
+      class="map-content"
+      :class="{ 'has-dependencies': connections.dependencies.length }"
+      :style="{ '--tracks': connections.dependencies.length }"
+    >
+      <article v-for="group in charts" :key="group.repository" class="map-sheet">
+        <header>
+          <span class="mark"><CarbonIcon name="branch" :size="19" /></span>
+          <h2>{{ group.repository }}</h2>
+          <span class="authors">
+            <span class="author-dots" aria-hidden="true">
+              <i v-for="lane in group.authors.slice(0, 9)" :key="lane" :style="laneStyle(lane)"></i>
+            </span>
+            {{ group.authors.length }} {{ group.authors.length === 1 ? 'author' : 'authors' }}
           </span>
-          {{ group.authors.length }} {{ group.authors.length === 1 ? 'author' : 'authors' }}
-        </span>
-      </header>
+        </header>
 
-      <div
-        class="chart"
-        :class="{ dense: group.pulls.length > 16 }"
-        :style="{ '--count': group.pulls.length }"
-      >
-        <div class="heading">
-          <span class="base" :title="group.bases.join(', ')">
-            <CarbonIcon name="branch" :size="14" />
-            <span>{{
-              group.bases.length === 1 ? group.bases[0] : group.bases.length + ' bases'
-            }}</span>
-          </span>
-          <h3>Pull requests <span>{{ group.pulls.length }}</span></h3>
-        </div>
+        <div
+          class="chart"
+          :class="{ dense: group.pulls.length > 16 }"
+          :style="{ '--count': group.pulls.length }"
+        >
+          <div class="heading">
+            <span class="base" :title="group.bases.join(', ')">
+              <CarbonIcon name="branch" :size="14" />
+              <span>{{
+                group.bases.length === 1 ? group.bases[0] : group.bases.length + ' bases'
+              }}</span>
+            </span>
+            <h3>Pull requests <span>{{ group.pulls.length }}</span></h3>
+          </div>
 
-        <template v-for="(pr, lane) in group.pulls" :key="pr.key">
-          <div
-            class="pull"
-            :class="{ selected: selectedKey === pr.key, checked: checkedKeys.has(pr.key) }"
-            :style="laneStyle(lane)"
-          >
-            <button
-              type="button"
-              class="row"
-              :data-pr-key="pr.key"
-              :title="pr.title + ' · ' + pr.blockerSummary"
-              @click="$emit('select', pr)"
+          <template v-for="(pr, lane) in group.pulls" :key="pr.key">
+            <div
+              class="pull"
+              :class="{ selected: selectedKey === pr.key, checked: checkedKeys.has(pr.key) }"
+              :style="laneStyle(lane)"
+              @mouseenter="hoveredKey = pr.key"
+              @mouseleave="hoveredKey = null"
+              @focusin="focusedKey = pr.key"
+              @focusout="focusedKey = null"
             >
-              <time :datetime="pr.updatedAt" :title="new Date(pr.updatedAt).toLocaleString()">{{
-                age(pr.updatedAt)
-              }}</time>
-              <span class="link-line" aria-hidden="true"></span>
-              <span class="avatar" aria-hidden="true">
-                {{ pr.author.slice(0, 1).toUpperCase() }}
+              <button
+                type="button"
+                class="row"
+                :data-pr-key="pr.key"
+                :title="pr.title + ' · ' + pr.blockerSummary"
+                @click="$emit('select', pr)"
+              >
+                <time :datetime="pr.updatedAt" :title="new Date(pr.updatedAt).toLocaleString()">{{
+                  age(pr.updatedAt)
+                }}</time>
+                <span class="link-line" aria-hidden="true"></span>
+                <span class="avatar" aria-hidden="true">
+                  {{ pr.author.slice(0, 1).toUpperCase() }}
+                  <img
+                    v-if="pr.authorAvatarUrl"
+                    :src="pr.authorAvatarUrl"
+                    alt=""
+                    loading="lazy"
+                    referrerpolicy="no-referrer"
+                    @error="hideImage"
+                  />
+                </span>
+                <span class="copy">
+                  <strong>{{ pr.title }}</strong>
+                  <span class="meta">
+                    <CarbonIcon v-if="checkedKeys.has(pr.key)" name="checkmark-filled" :size="14" />
+                    <CarbonIcon v-if="pr.triage?.pinned" name="pin-filled" :size="14" />
+                    <span>#{{ pr.number }}</span>
+                    <span class="login">{{ pr.author }}</span>
+                    <span class="branch" :title="pr.headRefName">{{ pr.headRefName }}</span>
+                    <span v-if="group.bases.length > 1" class="target" :title="pr.baseRefName"
+                      >→ {{ pr.baseRefName }}</span
+                    >
+                  </span>
+                </span>
+                <span v-if="pr.isDraft" class="ci">Draft</span>
+                <span v-else-if="pr.ci.state !== 'none'" class="ci" :data-state="pr.ci.state">
+                  <template v-if="pr.ci.state === 'pending'">
+                    <progress
+                      v-if="pr.ci.pending && !pr.ci.hiddenCount"
+                      :value="pr.ci.passing"
+                      :max="pr.ci.passing + pr.ci.pending"
+                      aria-label="Checks passed"
+                    ></progress>
+                    Checking
+                    <template v-if="pr.ci.pending && !pr.ci.hiddenCount"
+                      >{{ pr.ci.passing }}/{{ pr.ci.passing + pr.ci.pending }}</template
+                    >
+                  </template>
+                  <template v-else-if="pr.ci.state === 'failing'">CI failing</template>
+                  <template v-else><CarbonIcon name="checkmark" :size="14" /> CI passed</template>
+                </span>
+                <span class="inspect">{{ pr.myAction === 'review' ? 'Review' : 'Inspect' }}</span>
+              </button>
+              <SnoozePicker
+                compact
+                :pr="pr"
+                :now-ms="nowMs"
+                :triage-state="triageStates[pr.key]"
+                @snooze="(target, condition) => $emit('snooze', target, condition)"
+                @unsnooze="$emit('unsnooze', $event)"
+              />
+              <div v-if="connections.links.has(pr.key)" class="connections">
+                <button
+                  v-for="[key, link] in connections.links.get(pr.key)"
+                  :key="key"
+                  type="button"
+                  class="connection"
+                  :style="link.track === undefined ? undefined : laneStyle(link.track)"
+                  :title="'Go to ' + key + ' · ' + link.target.title"
+                  @click="$emit('jump', key)"
+                >
+                  <CarbonIcon name="branch" :size="14" />
+                  <span>{{ link.label }}</span>
+                  <strong>{{ key }}</strong>
+                  <CarbonIcon name="arrow-right" :size="14" />
+                </button>
+              </div>
+            </div>
+            <span
+              aria-hidden="true"
+              class="route"
+              :style="{ ...laneStyle(lane), '--end': group.ends[lane] }"
+            >
+              <i class="future"></i>
+              <i class="past"></i>
+            </span>
+          </template>
+
+          <div class="divider">
+            <time
+              v-if="fetchedAt"
+              :datetime="fetchedAt"
+              :title="new Date(fetchedAt).toLocaleString()"
+              >{{ snapshotTime }}</time
+            >
+            <span>Recent activity</span>
+          </div>
+
+          <button
+            v-for="event in group.events"
+            :key="event.pr.key + event.action"
+            type="button"
+            class="event row"
+            :data-activity-key="event.pr.key"
+            :style="laneStyle(event.lane)"
+            :title="event.title + ' · ' + event.pr.key"
+            @click="$emit('select', event.pr)"
+          >
+            <time :datetime="event.at" :title="new Date(event.at).toLocaleString()">{{
+              age(event.at)
+            }}</time>
+            <span class="node" aria-hidden="true">
+              <span v-if="event.actor" class="avatar">
+                {{ event.actor.slice(0, 1).toUpperCase() }}
                 <img
-                  v-if="pr.authorAvatarUrl"
-                  :src="pr.authorAvatarUrl"
+                  :key="event.avatar"
+                  v-if="event.avatar"
+                  :src="event.avatar"
                   alt=""
                   loading="lazy"
                   referrerpolicy="no-referrer"
                   @error="hideImage"
                 />
               </span>
-              <span class="copy">
-                <strong>{{ pr.title }}</strong>
-                <span class="meta">
-                  <CarbonIcon v-if="checkedKeys.has(pr.key)" name="checkmark-filled" :size="14" />
-                  <CarbonIcon v-if="pr.triage?.pinned" name="pin-filled" :size="14" />
-                  <span>#{{ pr.number }}</span>
-                  <span class="login">{{ pr.author }}</span>
-                  <span class="branch" :title="pr.headRefName">{{ pr.headRefName }}</span>
-                  <span v-if="group.bases.length > 1" class="target" :title="pr.baseRefName"
-                    >→ {{ pr.baseRefName }}</span
-                  >
-                </span>
+            </span>
+            <span class="copy">
+              <strong>{{ event.title }}</strong>
+              <span class="meta">
+                <span>#{{ event.pr.number }}</span>
+                <span v-if="event.actor" class="login">{{ event.actor }}</span>
+                <span class="branch" :title="event.pr.headRefName">{{ event.pr.headRefName }}</span>
               </span>
-              <span v-if="pr.isDraft" class="ci">Draft</span>
-              <span v-else-if="pr.ci.state !== 'none'" class="ci" :data-state="pr.ci.state">
-                <template v-if="pr.ci.state === 'pending'">
-                  <progress
-                    v-if="pr.ci.pending && !pr.ci.hiddenCount"
-                    :value="pr.ci.passing"
-                    :max="pr.ci.passing + pr.ci.pending"
-                    aria-label="Checks passed"
-                  ></progress>
-                  Checking
-                  <template v-if="pr.ci.pending && !pr.ci.hiddenCount"
-                    >{{ pr.ci.passing }}/{{ pr.ci.passing + pr.ci.pending }}</template
-                  >
-                </template>
-                <template v-else-if="pr.ci.state === 'failing'">CI failing</template>
-                <template v-else><CarbonIcon name="checkmark" :size="14" /> CI passed</template>
-              </span>
-              <span class="inspect">{{ pr.myAction === 'review' ? 'Review' : 'Inspect' }}</span>
-            </button>
-            <SnoozePicker
-              compact
-              :pr="pr"
-              :now-ms="nowMs"
-              :triage-state="triageStates[pr.key]"
-              @snooze="(target, condition) => $emit('snooze', target, condition)"
-              @unsnooze="$emit('unsnooze', $event)"
-            />
-            <div v-if="links.has(pr.key)" class="connections">
-              <button
-                v-for="[key, link] in links.get(pr.key)"
-                :key="key"
-                type="button"
-                class="connection"
-                :title="'Go to ' + key + ' · ' + link.target.title"
-                @click="$emit('jump', key)"
-              >
-                <CarbonIcon name="branch" :size="14" />
-                <span>{{ link.label }}</span>
-                <strong>{{ key }}</strong>
-                <CarbonIcon name="arrow-right" :size="14" />
-              </button>
-            </div>
-          </div>
-          <span
-            aria-hidden="true"
-            class="route"
-            :style="{ ...laneStyle(lane), '--end': group.ends[lane] }"
-          >
-            <i class="future"></i>
-            <i class="past"></i>
-          </span>
-        </template>
-
-        <div class="divider">
-          <time
-            v-if="fetchedAt"
-            :datetime="fetchedAt"
-            :title="new Date(fetchedAt).toLocaleString()"
-            >{{ snapshotTime }}</time
-          >
-          <span>Recent activity</span>
+            </span>
+            <span class="action">{{ event.action }}</span>
+          </button>
         </div>
-
-        <button
-          v-for="event in group.events"
-          :key="event.pr.key + event.action"
-          type="button"
-          class="event row"
-          :data-activity-key="event.pr.key"
-          :style="laneStyle(event.lane)"
-          :title="event.title + ' · ' + event.pr.key"
-          @click="$emit('select', event.pr)"
+      </article>
+      <svg v-if="lines.length" class="dependency-lines" aria-hidden="true">
+        <g
+          v-for="(line, index) in lines"
+          :key="line.from + ':' + line.to"
+          class="dependency-line"
+          :style="laneStyle(index)"
+          :class="{ highlighted: line.from === activeKey || line.to === activeKey }"
         >
-          <time :datetime="event.at" :title="new Date(event.at).toLocaleString()">{{
-            age(event.at)
-          }}</time>
-          <span class="node" aria-hidden="true">
-            <span v-if="event.actor" class="avatar">
-              {{ event.actor.slice(0, 1).toUpperCase() }}
-              <img
-                :key="event.avatar"
-                v-if="event.avatar"
-                :src="event.avatar"
-                alt=""
-                loading="lazy"
-                referrerpolicy="no-referrer"
-                @error="hideImage"
-              />
-            </span>
-          </span>
-          <span class="copy">
-            <strong>{{ event.title }}</strong>
-            <span class="meta">
-              <span>#{{ event.pr.number }}</span>
-              <span v-if="event.actor" class="login">{{ event.actor }}</span>
-              <span class="branch" :title="event.pr.headRefName">{{ event.pr.headRefName }}</span>
-            </span>
-          </span>
-          <span class="action">{{ event.action }}</span>
-        </button>
-      </div>
-    </article>
+          <path :d="line.path" fill="none" stroke="currentColor" />
+          <circle :cx="line.x" :cy="line.start" r="4" />
+          <path :d="`M ${line.x - 2} ${line.end} l 9 -5 v 10 Z`" />
+        </g>
+      </svg>
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, useTemplateRef, watchPostEffect } from 'vue';
 import CarbonIcon from '@/components/CarbonIcon.vue';
 import SnoozePicker from '@/components/SnoozePicker.vue';
 import type { PrTriageState } from '@/composables/use-dashboard-state';
@@ -216,7 +242,62 @@ defineEmits<{
   unsnooze: [pr: PrView];
 }>();
 
-const links = computed(() => activityLinks(props.groups.flatMap((group) => group.pulls)));
+const connections = computed(() => activityLinks(props.groups.flatMap((group) => group.pulls)));
+const surface = useTemplateRef('surface');
+const hoveredKey = ref<string | null>(null);
+const focusedKey = ref<string | null>(null);
+const activeKey = computed(() => hoveredKey.value ?? focusedKey.value ?? props.selectedKey);
+const lines = ref<ReturnType<typeof measureLines>>([]);
+
+function measureLines(
+  root: HTMLElement,
+  { links, dependencies }: ReturnType<typeof activityLinks>,
+) {
+  const bounds = root.getBoundingClientRect();
+  const edge = root.querySelector('article')!.getBoundingClientRect().right - bounds.left;
+  const x = edge - 6;
+  const starts: number[] = [];
+  const ends: number[] = [];
+
+  // Use the row centers in content coordinates so the arrows scroll with the cards.
+  for (const row of root.querySelectorAll<HTMLElement>('[data-pr-key]')) {
+    const key = row.dataset.prKey!;
+    const peers = links.get(key);
+    if (!peers) continue;
+    const tracks = Array.from(peers.values()).flatMap((link) => link.track ?? []);
+    if (!tracks.length) continue;
+    const rect = row.getBoundingClientRect();
+    const center = rect.top - bounds.top + rect.height / 2;
+    const spacing = Math.min(15, rect.height / tracks.length);
+    tracks.forEach((track, i) => {
+      const points = dependencies[track]!.from === key ? starts : ends;
+      points[track] = center + (i - (tracks.length - 1) / 2) * spacing;
+    });
+  }
+
+  return dependencies.map(({ from, to }, index) => {
+    const start = starts[index]!;
+    const end = ends[index]!;
+    const rail = edge + 10 + ((bounds.width - edge - 15) * (index + 1)) / dependencies.length;
+    const bend = Math.sign(end - start) * 9;
+    const path = `M ${x} ${start} H ${rail - 9} q 9 0 9 ${bend} V ${end - bend} q 0 ${bend} -9 ${bend} H ${x}`;
+    return { from, to, x, start, end, path };
+  });
+}
+
+watchPostEffect((onCleanup) => {
+  const root = surface.value;
+  const graph = connections.value;
+  if (!root || !graph.dependencies.length) {
+    lines.value = [];
+    return;
+  }
+  const observer = new ResizeObserver(() => {
+    lines.value = measureLines(root, graph);
+  });
+  observer.observe(root);
+  onCleanup(() => observer.disconnect());
+});
 
 const charts = computed(() =>
   props.groups.map((group) => {
@@ -277,6 +358,34 @@ function hideImage(event: Event) {
   container-type: inline-size;
 }
 
+.map-content {
+  --gutter: min(calc(var(--tracks) * 0.7rem + 1.35rem), max(1.5rem, 7cqi), 6rem);
+  position: relative;
+  max-inline-size: calc(62rem + var(--gutter));
+  margin-inline: auto;
+  padding-right: var(--gutter);
+}
+.map-content:not(.has-dependencies) {
+  --gutter: 0px;
+}
+.dependency-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.dependency-line {
+  color: var(--color);
+  fill: currentColor;
+  stroke-width: 2;
+}
+.dependency-lines:has(.highlighted) .dependency-line:not(.highlighted) {
+  opacity: 0.25;
+}
+.dependency-line.highlighted {
+  stroke-width: 3;
+}
 .map-sheet {
   --time: 4.25rem;
   --step: 1.75rem;

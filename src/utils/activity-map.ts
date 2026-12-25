@@ -19,33 +19,38 @@ export function groupActivityPulls(pulls: PrView[]) {
 interface ActivityLink {
   target: PrView;
   label: string;
+  track?: number;
 }
 
 export function activityLinks(pulls: PrView[]) {
   const byKey = new Map(pulls.map((pr) => [pr.key, pr]));
   const links = new Map<string, Map<string, ActivityLink>>();
+  const dependencies: { from: string; to: string }[] = [];
   const tickets = new Map<string, PrView[]>();
 
-  function connect(pr: PrView, key: string, label: string, inverse: string) {
-    const target = byKey.get(key);
-    if (!target || target.repository === pr.repository) return;
-    if (links.get(pr.key)?.has(key)) return;
-    const forward = links.get(pr.key) ?? new Map<string, ActivityLink>();
-    const reverse = links.get(key) ?? new Map<string, ActivityLink>();
-    forward.set(key, { target, label });
-    reverse.set(pr.key, { target: pr, label: inverse });
-    links.set(pr.key, forward);
-    links.set(key, reverse);
+  function connect(from: string, to: string, label?: string) {
+    const source = byKey.get(from);
+    const target = byKey.get(to);
+    if (!source || !target || target.repository === source.repository) return;
+    if (links.get(from)?.has(to)) return;
+    const forward = links.get(from) ?? new Map<string, ActivityLink>();
+    const reverse = links.get(to) ?? new Map<string, ActivityLink>();
+    const track = label ? undefined : dependencies.length;
+    if (!label) dependencies.push({ from, to });
+    forward.set(to, { target, label: label ?? 'Depends on', track });
+    reverse.set(from, { target: source, label: label ?? 'Blocks', track });
+    links.set(from, forward);
+    links.set(to, reverse);
   }
 
   // A directed dependency takes precedence over a mention or a shared ticket.
   for (const pr of pulls) {
     for (const key of pr.mission?.blockedByKeys ?? []) {
-      connect(pr, key, 'Depends on', 'Blocks');
+      connect(pr.key, key);
     }
     for (const ref of pr.references ?? []) {
-      if (ref.relation === 'depends-on') connect(pr, ref.key, 'Depends on', 'Blocks');
-      if (ref.relation === 'blocks') connect(pr, ref.key, 'Blocks', 'Depends on');
+      if (ref.relation === 'depends-on') connect(pr.key, ref.key);
+      if (ref.relation === 'blocks') connect(ref.key, pr.key);
     }
   }
   for (const pr of pulls) {
@@ -53,11 +58,11 @@ export function activityLinks(pulls: PrView[]) {
       const peer = byKey.get(ref.key);
       if (ref.relation !== 'linked' || !peer) continue;
       if (pr.labels.some((label) => matchesDependencyLabel(pr, peer, label.name))) {
-        connect(pr, peer.key, 'Depends on', 'Blocks');
+        connect(pr.key, peer.key);
       } else if (peer.labels.some((label) => matchesDependencyLabel(peer, pr, label.name))) {
-        connect(peer, pr.key, 'Depends on', 'Blocks');
+        connect(peer.key, pr.key);
       } else {
-        connect(pr, peer.key, 'Linked to', 'Linked to');
+        connect(pr.key, peer.key, 'Linked to');
       }
     }
   }
@@ -65,13 +70,13 @@ export function activityLinks(pulls: PrView[]) {
     for (const ticket of extractTicketKeys(pr.title, pr.headRefName)) {
       const peers = tickets.get(ticket) ?? [];
       for (const peer of peers) {
-        connect(pr, peer.key, 'Shared ' + ticket, 'Shared ' + ticket);
+        connect(pr.key, peer.key, 'Shared ' + ticket);
       }
       peers.push(pr);
       tickets.set(ticket, peers);
     }
   }
-  return links;
+  return { links, dependencies };
 }
 
 const reviewLabels = {

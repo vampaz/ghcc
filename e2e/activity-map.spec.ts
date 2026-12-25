@@ -123,6 +123,7 @@ test('jumps both ways between visible cross-repo dependencies and distinguishes 
   const map = page.getByRole('region', { name: 'Activity map' });
   const apiRow = map.locator('[data-pr-key="acme/core-api#101"]');
   const webRow = map.locator('[data-pr-key="acme/web-app#202"]');
+  await expect(map.locator('.dependency-line')).toHaveCount(1);
   await expect(map.locator('.connection', { hasText: 'acme/web-app#202' })).toHaveCount(2);
   await expect(map.getByRole('button', { name: 'Linked to acme/docs#404' })).toHaveCount(0);
   await expect(map.getByRole('button', { name: 'Linked to acme/worker#304' })).toBeVisible();
@@ -136,6 +137,7 @@ test('jumps both ways between visible cross-repo dependencies and distinguishes 
   await page.getByRole('searchbox').fill('retry endpoint');
   await expect(map.locator('[data-pr-key]')).toHaveCount(1);
   await expect(map.locator('.connection')).toHaveCount(0);
+  await expect(map.locator('.dependency-line')).toHaveCount(0);
 });
 
 test('uses dependency labels on directly linked PRs even without a shared ticket', async ({
@@ -150,4 +152,59 @@ test('uses dependency labels on directly linked PRs even without a shared ticket
   await page.goto('/?layout=map');
   await expect(page.getByRole('button', { name: 'Depends on acme/web-app#202' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Blocks acme/core-api#101' })).toBeVisible();
+});
+
+test('keeps dependency arrows attached to their PRs through layout changes', async ({ page }) => {
+  const snapshot = makeSnapshot();
+  const [api, web, worker] = snapshot.pullRequests;
+  api!.references = [{ key: web!.key, relation: 'blocks' }];
+  web!.references = [
+    { key: api!.key, relation: 'depends-on' },
+    { key: worker!.key, relation: 'depends-on' },
+  ];
+  await page.route('**/api/snapshot', (route) => route.fulfill({ json: snapshot }));
+  await page.route('**/api/presets', (route) => route.fulfill({ json: { presets: [] } }));
+  await page.goto('/?layout=map');
+  const map = page.getByRole('region', { name: 'Activity map' });
+  const lines = map.locator('.dependency-line');
+  await expect(lines).toHaveCount(2);
+
+  async function checkPositions() {
+    await expect
+      .poll(async () =>
+        map.evaluate((root) => {
+          const rows = Array.from(root.querySelectorAll('[data-pr-key]'));
+          return Array.from(root.querySelectorAll('.dependency-line'), (line) => {
+            const start = line.querySelector('circle')!.getBoundingClientRect();
+            const arrow = line.querySelector('path:last-child')!.getBoundingClientRect();
+            return [start, arrow].map((point) =>
+              rows
+                .find((row) => {
+                  const rect = row.getBoundingClientRect();
+                  return (
+                    point.top >= rect.top && point.bottom <= rect.bottom && point.left > rect.right
+                  );
+                })
+                ?.getAttribute('data-pr-key'),
+            );
+          });
+        }),
+      )
+      .toEqual([
+        ['acme/web-app#202', 'acme/core-api#101'],
+        ['acme/web-app#202', 'acme/worker#303'],
+      ]);
+  }
+
+  await checkPositions();
+  const ports = await lines
+    .locator('circle')
+    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
+  expect(Math.abs(ports[0]! - ports[1]!)).toBeGreaterThan(8);
+  await map.locator('[data-pr-key="acme/core-api#101"]').hover();
+  await expect(map.locator('.dependency-line.highlighted')).toHaveCount(1);
+  await page.setViewportSize({ width: 320, height: 680 });
+  await map.locator('[data-pr-key="acme/worker#303"]').scrollIntoViewIfNeeded();
+  await checkPositions();
+  expect(await map.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
