@@ -71,6 +71,11 @@ export interface PrTriageInfo {
 
 export type TriageAction = 'pin' | 'unpin' | 'snooze' | 'unsnooze';
 
+export interface PrReference {
+  key: string;
+  relation: 'depends-on' | 'blocks' | 'linked';
+}
+
 export interface PrView {
   key: string;
   owner: string;
@@ -116,6 +121,7 @@ export interface PrView {
   blockerSummary: string;
   unresolvedThreadCount?: number;
   triage?: PrTriageInfo;
+  references?: PrReference[];
   mission?: PrMissionInfo;
   overlaps?: PrFileOverlap[];
 }

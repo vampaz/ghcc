@@ -13,98 +13,126 @@
       </template>
       <p v-else>No open pull requests to map.</p>
     </div>
-    <article v-for="group in charts" :key="group.key" class="map-sheet">
+    <article v-for="group in charts" :key="group.repository" class="map-sheet">
       <header>
         <span class="mark"><CarbonIcon name="branch" :size="19" /></span>
         <h2>{{ group.repository }}</h2>
         <span class="authors">
-          <i v-for="lane in group.authors" :key="lane" :style="laneStyle(lane)"></i>
+          <span class="author-dots" aria-hidden="true">
+            <i v-for="lane in group.authors.slice(0, 9)" :key="lane" :style="laneStyle(lane)"></i>
+          </span>
           {{ group.authors.length }} {{ group.authors.length === 1 ? 'author' : 'authors' }}
         </span>
       </header>
 
-      <div class="chart" :style="{ '--count': group.pulls.length }">
+      <div
+        class="chart"
+        :class="{ dense: group.pulls.length > 16 }"
+        :style="{ '--count': group.pulls.length }"
+      >
         <div class="heading">
-          <span class="base" :title="group.base"
-            ><CarbonIcon name="branch" :size="14" /><span>{{ group.base }}</span></span
-          >
-          <h3>Pull requests <span>{{ group.pulls.length }}</span></h3>
-          <span v-if="group.total > group.pulls.length" class="range">
-            {{ group.start + 1 }}–{{ group.start + group.pulls.length }} of {{ group.total }}
+          <span class="base" :title="group.bases.join(', ')">
+            <CarbonIcon name="branch" :size="14" />
+            <span>{{
+              group.bases.length === 1 ? group.bases[0] : group.bases.length + ' bases'
+            }}</span>
           </span>
+          <h3>Pull requests <span>{{ group.pulls.length }}</span></h3>
         </div>
 
-        <div
-          v-for="(pr, lane) in group.pulls"
-          :key="pr.key"
-          class="pull"
-          :class="{ selected: selectedKey === pr.key, checked: checkedKeys.has(pr.key) }"
-          :style="laneStyle(lane)"
-        >
-          <span aria-hidden="true" class="route" :style="{ '--end': group.ends[lane] }">
+        <template v-for="(pr, lane) in group.pulls" :key="pr.key">
+          <div
+            class="pull"
+            :class="{ selected: selectedKey === pr.key, checked: checkedKeys.has(pr.key) }"
+            :style="laneStyle(lane)"
+          >
+            <button
+              type="button"
+              class="row"
+              :data-pr-key="pr.key"
+              :title="pr.title + ' · ' + pr.blockerSummary"
+              @click="$emit('select', pr)"
+            >
+              <time :datetime="pr.updatedAt" :title="new Date(pr.updatedAt).toLocaleString()">{{
+                age(pr.updatedAt)
+              }}</time>
+              <span class="link-line" aria-hidden="true"></span>
+              <span class="avatar" aria-hidden="true">
+                {{ pr.author.slice(0, 1).toUpperCase() }}
+                <img
+                  v-if="pr.authorAvatarUrl"
+                  :src="pr.authorAvatarUrl"
+                  alt=""
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                  @error="hideImage"
+                />
+              </span>
+              <span class="copy">
+                <strong>{{ pr.title }}</strong>
+                <span class="meta">
+                  <CarbonIcon v-if="checkedKeys.has(pr.key)" name="checkmark-filled" :size="14" />
+                  <CarbonIcon v-if="pr.triage?.pinned" name="pin-filled" :size="14" />
+                  <span>#{{ pr.number }}</span>
+                  <span class="login">{{ pr.author }}</span>
+                  <span class="branch" :title="pr.headRefName">{{ pr.headRefName }}</span>
+                  <span v-if="group.bases.length > 1" class="target" :title="pr.baseRefName"
+                    >→ {{ pr.baseRefName }}</span
+                  >
+                </span>
+              </span>
+              <span v-if="pr.isDraft" class="ci">Draft</span>
+              <span v-else-if="pr.ci.state !== 'none'" class="ci" :data-state="pr.ci.state">
+                <template v-if="pr.ci.state === 'pending'">
+                  <progress
+                    v-if="pr.ci.pending && !pr.ci.hiddenCount"
+                    :value="pr.ci.passing"
+                    :max="pr.ci.passing + pr.ci.pending"
+                    aria-label="Checks passed"
+                  ></progress>
+                  Checking
+                  <template v-if="pr.ci.pending && !pr.ci.hiddenCount"
+                    >{{ pr.ci.passing }}/{{ pr.ci.passing + pr.ci.pending }}</template
+                  >
+                </template>
+                <template v-else-if="pr.ci.state === 'failing'">CI failing</template>
+                <template v-else><CarbonIcon name="checkmark" :size="14" /> CI passed</template>
+              </span>
+              <span class="inspect">{{ pr.myAction === 'review' ? 'Review' : 'Inspect' }}</span>
+            </button>
+            <SnoozePicker
+              compact
+              :pr="pr"
+              :now-ms="nowMs"
+              :triage-state="triageStates[pr.key]"
+              @snooze="(target, condition) => $emit('snooze', target, condition)"
+              @unsnooze="$emit('unsnooze', $event)"
+            />
+            <div v-if="links.has(pr.key)" class="connections">
+              <button
+                v-for="[key, link] in links.get(pr.key)"
+                :key="key"
+                type="button"
+                class="connection"
+                :title="'Go to ' + key + ' · ' + link.target.title"
+                @click="$emit('jump', key)"
+              >
+                <CarbonIcon name="branch" :size="14" />
+                <span>{{ link.label }}</span>
+                <strong>{{ key }}</strong>
+                <CarbonIcon name="arrow-right" :size="14" />
+              </button>
+            </div>
+          </div>
+          <span
+            aria-hidden="true"
+            class="route"
+            :style="{ ...laneStyle(lane), '--end': group.ends[lane] }"
+          >
             <i class="future"></i>
             <i class="past"></i>
           </span>
-          <button
-            type="button"
-            class="row"
-            :data-pr-key="pr.key"
-            :title="pr.title + ' · ' + pr.blockerSummary"
-            @click="$emit('select', pr)"
-          >
-            <time :datetime="pr.updatedAt" :title="new Date(pr.updatedAt).toLocaleString()">{{
-              age(pr.updatedAt)
-            }}</time>
-            <span class="link-line" aria-hidden="true"></span>
-            <span class="avatar" aria-hidden="true">
-              {{ pr.author.slice(0, 1).toUpperCase() }}
-              <img
-                v-if="pr.authorAvatarUrl"
-                :src="pr.authorAvatarUrl"
-                alt=""
-                loading="lazy"
-                referrerpolicy="no-referrer"
-                @error="hideImage"
-              />
-            </span>
-            <span class="copy">
-              <strong>{{ pr.title }}</strong>
-              <span class="meta">
-                <CarbonIcon v-if="checkedKeys.has(pr.key)" name="checkmark-filled" :size="14" />
-                <CarbonIcon v-if="pr.triage?.pinned" name="pin-filled" :size="14" />
-                <span>#{{ pr.number }}</span>
-                <span class="login">{{ pr.author }}</span>
-                <span class="branch" :title="pr.headRefName">{{ pr.headRefName }}</span>
-              </span>
-            </span>
-            <span v-if="pr.isDraft" class="ci">Draft</span>
-            <span v-else-if="pr.ci.state !== 'none'" class="ci" :data-state="pr.ci.state">
-              <template v-if="pr.ci.state === 'pending'">
-                <progress
-                  v-if="pr.ci.pending && !pr.ci.hiddenCount"
-                  :value="pr.ci.passing"
-                  :max="pr.ci.passing + pr.ci.pending"
-                  aria-label="Checks passed"
-                ></progress>
-                Checking
-                <template v-if="pr.ci.pending && !pr.ci.hiddenCount"
-                  >{{ pr.ci.passing }}/{{ pr.ci.passing + pr.ci.pending }}</template
-                >
-              </template>
-              <template v-else-if="pr.ci.state === 'failing'">CI failing</template>
-              <template v-else><CarbonIcon name="checkmark" :size="14" /> CI passed</template>
-            </span>
-            <span class="inspect">{{ pr.myAction === 'review' ? 'Review' : 'Inspect' }}</span>
-          </button>
-          <SnoozePicker
-            compact
-            :pr="pr"
-            :now-ms="nowMs"
-            :triage-state="triageStates[pr.key]"
-            @snooze="(target, condition) => $emit('snooze', target, condition)"
-            @unsnooze="$emit('unsnooze', $event)"
-          />
-        </div>
+        </template>
 
         <div class="divider">
           <time
@@ -164,7 +192,7 @@ import CarbonIcon from '@/components/CarbonIcon.vue';
 import SnoozePicker from '@/components/SnoozePicker.vue';
 import type { PrTriageState } from '@/composables/use-dashboard-state';
 import type { PrView, SnoozeCondition } from '@/types/pr';
-import { branchEvents, type groupActivityPulls } from '@/utils/activity-map';
+import { activityLinks, branchEvents, type groupActivityPulls } from '@/utils/activity-map';
 import { formatRelativeAge } from '@/utils/format';
 
 const props = defineProps<{
@@ -183,13 +211,20 @@ defineEmits<{
   retry: [];
   clear: [];
   select: [pr: PrView];
+  jump: [key: string];
   snooze: [pr: PrView, condition: SnoozeCondition];
   unsnooze: [pr: PrView];
 }>();
 
+const links = computed(() => activityLinks(props.groups.flatMap((group) => group.pulls)));
+
 const charts = computed(() =>
   props.groups.map((group) => {
     const events = branchEvents(group.pulls);
+    const ends: number[] = [];
+    events.forEach((event, index) => {
+      ends[event.lane] = index;
+    });
     const authors = new Map<string, number>();
     group.pulls.forEach((pr, lane) => {
       if (!authors.has(pr.author)) authors.set(pr.author, lane);
@@ -198,7 +233,7 @@ const charts = computed(() =>
       ...group,
       events,
       authors: Array.from(authors.values()),
-      ends: group.pulls.map((_, lane) => events.findLastIndex((event) => event.lane === lane)),
+      ends,
     };
   }),
 );
@@ -218,7 +253,11 @@ function age(date: string) {
 }
 
 function laneStyle(lane: number) {
-  return { '--lane': lane, '--color': `var(--line-${lane})` };
+  const color =
+    lane < 5
+      ? `var(--line-${lane})`
+      : `light-dark(hsl(${lane * 137.5} 72% 39%), hsl(${lane * 137.5} 78% 72%))`;
+  return { '--lane': lane, '--color': color };
 }
 
 function hideImage(event: Event) {
@@ -270,7 +309,6 @@ function hideImage(event: Event) {
 header,
 .heading,
 .row,
-.pull,
 .meta,
 .authors,
 .base,
@@ -314,7 +352,12 @@ h2 {
   gap: 0.23rem;
   white-space: nowrap;
 }
+.author-dots {
+  display: flex;
+  gap: 0.23rem;
+}
 .authors i {
+  flex: none;
   inline-size: 0.45rem;
   block-size: 0.45rem;
   background: var(--color);
@@ -325,6 +368,9 @@ h2 {
 }
 .chart {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  --pitch: min(var(--step), (var(--graph) - 2 * var(--step)) / max(1, var(--count) - 1));
 }
 .chart::before {
   content: '';
@@ -336,6 +382,7 @@ h2 {
   background: linear-gradient(var(--border-strong) 0%, var(--ink-secondary) 55%, transparent);
 }
 .heading {
+  grid-row: 1;
   height: 2.5rem;
   position: relative;
 }
@@ -359,13 +406,57 @@ h3 span {
   margin-left: 0.25rem;
   font-size: 0.8125rem;
 }
-.range {
-  margin-left: auto;
-}
 .pull {
-  gap: 0.35rem;
-  height: var(--pull);
+  grid-area: calc(var(--lane) + 2) / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.35rem;
+  align-items: center;
   position: relative;
+}
+.pull .row {
+  height: var(--pull);
+}
+.target {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 42%;
+  flex: none;
+}
+.connections {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.8rem;
+  margin: 0 0 0.45rem calc(var(--time) + var(--graph) + 3.1rem);
+  position: relative;
+}
+.connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: var(--target-size);
+  max-width: 100%;
+  cursor: pointer;
+  text-align: left;
+  border-radius: 0.35rem;
+}
+.connection span {
+  white-space: nowrap;
+  flex: none;
+}
+.connection strong,
+.connection :deep(svg) {
+  color: var(--accent-blue);
+  font-size: inherit;
+}
+.connection:hover strong,
+.connection:focus-visible strong {
+  text-decoration: underline;
+}
+.connection :deep(svg:first-child) {
+  color: var(--color);
 }
 .row {
   position: relative;
@@ -380,7 +471,7 @@ h3 span {
 .row:hover,
 .selected .row,
 .checked .row,
-.row:focus-visible {
+.row:focus {
   background: color-mix(in srgb, var(--color) 7%, transparent);
 }
 time {
@@ -391,20 +482,21 @@ time {
 }
 .route,
 .node {
-  --offset: calc((var(--lane) + 1) * var(--step));
+  --offset: calc(var(--step) + var(--lane) * var(--pitch));
 }
 .route {
-  position: absolute;
-  left: var(--time);
-  top: 50%;
+  grid-area: calc(var(--lane) + 2) / 1 / calc(var(--count) + 2);
+  position: relative;
+  margin-left: var(--time);
+  margin-top: calc(var(--pull) / 2);
   width: var(--offset);
   color: var(--color);
   pointer-events: none;
-  height: calc((var(--count) - var(--lane) - 0.5) * var(--pull) + var(--divider) / 2);
+  opacity: min(1, 10 / var(--count));
 }
 .future {
   position: absolute;
-  inset: 1.25rem -1px 0 0.5rem;
+  inset: 1.25rem -1px calc(var(--divider) / -2) 0.5rem;
   border-right: 2px dashed;
   border-top: 2px dashed;
   border-top-right-radius: 0.6rem;
@@ -423,11 +515,20 @@ time {
 .past {
   position: absolute;
   left: calc(100% - 1px);
-  top: 100%;
+  top: calc(100% + var(--divider) / 2);
   height: calc(var(--divider) / 2 + (var(--end) + 0.5) * var(--event));
   width: 2px;
   background: currentColor;
   opacity: 0.6;
+}
+.dense .future {
+  border-right: 1px solid;
+}
+.dense .past {
+  width: 1px;
+}
+.dense .past::before {
+  display: none;
 }
 .past::before,
 .link-line::before,
@@ -454,19 +555,17 @@ time {
   background: color-mix(in srgb, currentColor 45%, transparent);
   margin-right: 0.75rem;
 }
-.pull:hover .future,
-.pull:focus-within .future,
-.selected .future {
+.pull:is(:hover, :focus-within, .selected) + .route {
+  opacity: 1;
+  z-index: 1;
+}
+.pull:is(:hover, :focus-within, .selected) + .route .future {
   border-style: solid solid none none;
 }
-.pull:hover .future::before,
-.pull:focus-within .future::before,
-.selected .future::before {
+.pull:is(:hover, :focus-within, .selected) + .route .future::before {
   border-style: none none solid solid;
 }
-.pull:hover .past,
-.pull:focus-within .past,
-.selected .past {
+.pull:is(:hover, :focus-within, .selected) + .route .past {
   opacity: 1;
 }
 .avatar {
@@ -511,7 +610,6 @@ strong {
   margin-top: 0.1rem;
 }
 .login {
-  flex-shrink: 0;
   max-width: 45%;
 }
 .branch {
@@ -563,6 +661,7 @@ progress::-moz-progress-bar {
   color: var(--text-on-accent);
 }
 .divider {
+  grid-row: calc(var(--count) + 2);
   height: var(--divider);
   background: linear-gradient(to right, var(--accent-blue), transparent) no-repeat left center /
     100% 1px;
@@ -578,6 +677,7 @@ progress::-moz-progress-bar {
   padding-inline: 0.55rem;
 }
 .event {
+  z-index: 1;
   height: var(--event);
 }
 .event strong {
@@ -630,10 +730,14 @@ progress::-moz-progress-bar {
     --step: 1.1rem;
     padding: 0.9rem;
   }
+  .connections {
+    margin-left: var(--graph);
+  }
   .chart {
     margin-left: 0.4rem;
   }
   .base {
+    padding-inline: 0.25rem;
     left: -0.4rem;
   }
   .divider time,
@@ -678,7 +782,7 @@ progress::-moz-progress-bar {
     gap: 0.4rem;
     margin-bottom: 0.55rem;
   }
-  .authors i {
+  .author-dots {
     display: none;
   }
   .ci,
@@ -701,8 +805,24 @@ progress::-moz-progress-bar {
   .meta {
     gap: 0.25rem;
   }
+  .connection {
+    flex-wrap: wrap;
+    gap: 0.15rem 0.25rem;
+  }
+  .connection :deep(svg:last-child) {
+    display: none;
+  }
+  .connection strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .login {
-    max-width: 39%;
+    flex-shrink: 0;
+    max-width: 30%;
+  }
+  .meta:has(.target) .login {
+    flex-shrink: 1;
+    min-width: min(23%, 3.5rem);
   }
   .ci {
     white-space: nowrap;

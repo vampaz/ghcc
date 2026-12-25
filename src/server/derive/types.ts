@@ -85,6 +85,7 @@ export interface RawPullRequest {
   id: string;
   number: number;
   title: string;
+  body?: string;
   url: string;
   state?: 'OPEN' | 'CLOSED' | 'MERGED';
   closed?: boolean;

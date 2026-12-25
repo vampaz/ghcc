@@ -87,6 +87,43 @@ describe('derive/normalize fixtures', () => {
     }
   });
 
+  it('resolves cross-repository references to open PRs without exposing the description', async () => {
+    const raw = makeBaseRawPr({
+      title: 'Update web client for acme/api#2',
+      body: [
+        '- **Depends on:** [service](https://github.com/ACME/api/pull/2/files)',
+        'Also see acme/api#2 and acme/web-app#102',
+        'Blocks acme/worker#3',
+        'Related acme/lib#4 and acme/other#99',
+        '**Merge [backend #6](https://github.com/acme/backend/pull/6) first, then merge acme/web-app#101.**',
+        'Ignore example `acme/hidden#5`',
+        '<!-- acme/hidden#5 -->',
+        '> acme/hidden#5',
+        '```',
+        'acme/hidden#5',
+        '```',
+      ].join('\n'),
+    });
+    const others = ['api', 'worker', 'lib', 'hidden', 'backend', 'web-app'].map((repo, i) =>
+      makeBaseRawPr({
+        repository: { nameWithOwner: 'acme/' + repo },
+        number: repo === 'web-app' ? 102 : i + 2,
+      }),
+    );
+    const { pullRequests } = await normalizePullRequests(
+      [raw, ...others].map((item) => ({ raw: item, sources: ['repo'] })),
+      { viewerLogin: VIEWER_LOGIN, stateStore: await makeStore(), nowMs: FIXTURE_NOW_MS },
+    );
+    const web = pullRequests.find((pr) => pr.number === 101);
+    expect(web?.references).toEqual([
+      { key: 'acme/api#2', relation: 'depends-on' },
+      { key: 'acme/worker#3', relation: 'blocks' },
+      { key: 'acme/lib#4', relation: 'linked' },
+      { key: 'acme/backend#6', relation: 'depends-on' },
+    ]);
+    expect(web).not.toHaveProperty('body');
+  });
+
   it('keeps the head commit and most recent submitted review for the activity map', async () => {
     const raw = makeBaseRawPr({
       author: { login: 'ava', avatarUrl: 'https://avatars.githubusercontent.com/u/123' },

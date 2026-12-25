@@ -87,11 +87,11 @@ function isBackendLike(pr: PrView): boolean {
   );
 }
 
-function matchesDependencyTarget(candidate: PrView, self: PrView, rawTarget: string): boolean {
+export function matchesDependencyLabel(self: PrView, candidate: PrView, label: string): boolean {
   if (candidate.key === self.key) {
     return false;
   }
-  const target = rawTarget.trim().toLowerCase();
+  const target = DEPENDS_ON_LABEL_RE.exec(label.trim())?.[1]?.trim().toLowerCase();
   if (!target) {
     return false;
   }
@@ -306,13 +306,8 @@ export function deriveMissions(pullRequests: readonly PrView[]): {
         deps.add(stackParent);
       }
       for (const label of pr.labels) {
-        const m = DEPENDS_ON_LABEL_RE.exec(label.name.trim());
-        if (!m) {
-          continue;
-        }
-        const targetText = m[1]!;
         for (const sibling of members) {
-          if (matchesDependencyTarget(sibling, pr, targetText)) {
+          if (matchesDependencyLabel(pr, sibling, label.name)) {
             deps.add(sibling.key);
             blockedByLabelNotes.push(`#${pr.number} waits on #${sibling.number} (${label.name})`);
           }

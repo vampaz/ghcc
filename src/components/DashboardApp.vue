@@ -186,6 +186,7 @@
           @retry="fetchSnapshot(true)"
           @clear="resetFilters"
           @select="onSelectPr"
+          @jump="focusPull($event, true)"
           @snooze="onSnoozePr"
           @unsnooze="onUnsnoozePr"
         />
@@ -2345,17 +2346,11 @@ function onSelectPrByKey(prKey: string): void {
   }
 }
 
-function focusCardByIndex(index: number): void {
-  const list = navigationPulls.value;
-  const item = list[index];
-  if (!item) {
-    return;
-  }
-  cursorKey.value = item.key;
-  const trigger = document.querySelector<HTMLButtonElement>(
-    `[data-pr-key="${CSS.escape(item.key)}"]`,
-  );
-  trigger?.focus();
+function focusPull(key: string, center = false): void {
+  cursorKey.value = key;
+  const trigger = document.querySelector<HTMLButtonElement>(`[data-pr-key="${CSS.escape(key)}"]`);
+  trigger?.focus({ preventScroll: center });
+  if (center) trigger?.scrollIntoView({ block: 'center' });
 }
 
 function isShortcutContext(): boolean {
@@ -2553,7 +2548,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
         : currentIdx <= 0
           ? 0
           : currentIdx - 1;
-    focusCardByIndex(nextIdx);
+    focusPull(queue[nextIdx]!.key);
     return;
   }
 

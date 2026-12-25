@@ -47,6 +47,7 @@ fragment PrFields on PullRequest {
   id
   number
   title
+  body
   url
   state
   closed

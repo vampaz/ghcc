@@ -5,7 +5,15 @@ import { deriveBlockerSummary } from '@/server/derive/summary';
 import type { RawPullRequest, RawReviewDecision } from '@/server/derive/types';
 import type { ProbeMergeabilityResult } from '@/server/github-client';
 import type { StateStore } from '@/server/state-store';
-import type { Bucket, PrLabel, PrReviewInfo, PrSource, PrView, SnapshotCounts } from '@/types/pr';
+import type {
+  Bucket,
+  PrLabel,
+  PrReference,
+  PrReviewInfo,
+  PrSource,
+  PrView,
+  SnapshotCounts,
+} from '@/types/pr';
 
 const SAFE_HEX_COLOR_RE = /^[0-9a-f]{6}$/i;
 
@@ -64,6 +72,41 @@ function mapReviewDecision(raw: RawReviewDecision): PrReviewInfo['decision'] {
     return 'required';
   }
   return 'none';
+}
+
+function crossRepoReferences(
+  raw: RawPullRequest,
+  openKeys: Map<string, string>,
+): PrView['references'] {
+  const links = new Map<string, PrReference['relation']>();
+  const text = [raw.title, ...(raw.labels?.nodes ?? []).map((label) => label?.name), raw.body]
+    .join('\n')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/`[^`\n]*`/g, '');
+  for (const line of text.split('\n')) {
+    if (/^\s*>/.test(line)) continue;
+    const prefix = line.replace(/^[\s#*+_-]+/, '');
+    const reference =
+      /(?<![\w./-])(?:https:\/\/github\.com\/([\w-]+\/[\w.-]+)\/pull\/(\d+)|([\w-]+\/[\w.-]+)#(\d+))\b/gi;
+    for (const match of line.matchAll(reference)) {
+      const repository = match[1] ?? match[3]!;
+      if (repository.toLowerCase() === raw.repository.nameWithOwner.toLowerCase()) continue;
+      const key = openKeys.get(repository.toLowerCase() + '#' + (match[2] ?? match[4]));
+      if (!key) continue;
+
+      const suffix = line.slice(match.index + match[0].length);
+      const mergeFirst = /^merge\s/i.test(prefix) && /^[)>*]*\s+first\b/i.test(suffix);
+      if (mergeFirst || /^(?:depends on|blocked by|requires)\b/i.test(prefix)) {
+        links.set(key, 'depends-on');
+      } else if (/^blocks\b/i.test(prefix)) {
+        links.set(key, 'blocks');
+      } else if (!links.has(key)) {
+        links.set(key, 'linked');
+      }
+    }
+  }
+  return links.size ? Array.from(links, ([key, relation]) => ({ key, relation })) : undefined;
 }
 
 function latestReview(raw: RawPullRequest): PrView['latestReview'] {
@@ -310,6 +353,12 @@ export async function normalizePullRequests(
   const nowMs = options.nowMs ?? Date.now();
   const probeBudget = { remaining: MAX_PROBES_PER_REFRESH };
   const views: PrView[] = [];
+  const openKeys = new Map(
+    inputs.map(({ raw }) => {
+      const key = raw.repository.nameWithOwner + '#' + raw.number;
+      return [key.toLowerCase(), key];
+    }),
+  );
   let hasCachedMergeability = false;
 
   for (const item of inputs) {
@@ -383,6 +432,7 @@ export async function normalizePullRequests(
       title: raw.title,
       url: raw.url,
       author: raw.author?.login ?? (sources.includes('authored') ? options.viewerLogin : 'ghost'),
+      references: crossRepoReferences(raw, openKeys),
       authorAvatarUrl: raw.author?.avatarUrl,
       latestCommit: lastCommit?.messageHeadline
         ? {

@@ -43,10 +43,10 @@ test('maps filtered PRs and opens the existing inspector from activity', async (
   await expect(page).not.toHaveURL(/layout=map/);
 });
 
-test('keeps large groups, different bases and keyboard navigation in display order', async ({
+test('shows every base and all PRs in a single card per repo in keyboard order', async ({
   page,
 }) => {
-  const pulls = Array.from({ length: 7 }, (_, i) =>
+  const pulls = Array.from({ length: 95 }, (_, i) =>
     makePrView({
       key: `acme/core-api#${i + 1}`,
       number: i + 1,
@@ -62,14 +62,17 @@ test('keeps large groups, different bases and keyboard navigation in display ord
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?layout=map');
   const map = page.getByRole('region', { name: 'Activity map' });
-  await expect(map.locator('article')).toHaveCount(3);
-  await expect(map.locator('.base')).toHaveText(['main', 'main', 'release']);
-  await expect(map.locator('[data-pr-key]')).toHaveCount(7);
+  await expect(map.locator('article')).toHaveCount(1);
+  await expect(map.locator('.base')).toHaveText('2 bases');
+  await expect(map.locator('h3')).toContainText('95');
+  await expect(map.locator('[data-pr-key="acme/core-api#2"]')).toContainText('release');
+  await expect(map.locator('[data-pr-key]')).toHaveCount(95);
+  await expect(map.locator('.event')).toHaveCount(95);
   expect(await map.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.keyboard.press('j');
   await expect(map.locator('[data-pr-key="acme/core-api#1"]')).toBeFocused();
   await page.keyboard.press('j');
-  await expect(map.locator('[data-pr-key="acme/core-api#3"]')).toBeFocused();
+  await expect(map.locator('[data-pr-key="acme/core-api#2"]')).toBeFocused();
 });
 
 test('recovers from a failed snapshot and redraws activity on refresh', async ({ page }) => {
@@ -97,4 +100,54 @@ test('recovers from a failed snapshot and redraws activity on refresh', async ({
   pulls = [];
   await page.getByRole('button', { name: 'Refresh pull requests' }).click();
   await expect(map).toContainText('No open pull requests');
+});
+
+test('jumps both ways between visible cross-repo dependencies and distinguishes related PRs', async ({
+  page,
+}) => {
+  const snapshot = makeSnapshot();
+  const [api, web, worker, metrics, docs] = snapshot.pullRequests;
+  api!.title = 'ENG-442: retry endpoint';
+  api!.references = [
+    { key: web!.key, relation: 'linked' },
+    { key: metrics!.key, relation: 'linked' },
+    { key: docs!.key, relation: 'linked' },
+  ];
+  web!.headRefName = 'ENG-442/retry';
+  web!.references = [{ key: api!.key, relation: 'depends-on' }];
+  worker!.headRefName = 'ENG-442/backoff';
+  await page.route('**/api/snapshot', (route) => route.fulfill({ json: snapshot }));
+  await page.route('**/api/presets', (route) => route.fulfill({ json: { presets: [] } }));
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('/?layout=map');
+  const map = page.getByRole('region', { name: 'Activity map' });
+  const apiRow = map.locator('[data-pr-key="acme/core-api#101"]');
+  const webRow = map.locator('[data-pr-key="acme/web-app#202"]');
+  await expect(map.locator('.connection', { hasText: 'acme/web-app#202' })).toHaveCount(2);
+  await expect(map.getByRole('button', { name: 'Linked to acme/docs#404' })).toHaveCount(0);
+  await expect(map.getByRole('button', { name: 'Linked to acme/worker#304' })).toBeVisible();
+  await expect(map.getByRole('button', { name: 'Shared ENG-442 acme/worker#303' })).toHaveCount(2);
+  await map.getByRole('button', { name: 'Blocks acme/web-app#202' }).click();
+  await expect(webRow).toBeFocused();
+  await expect(webRow).toBeInViewport();
+  await map.getByRole('button', { name: 'Depends on acme/core-api#101' }).press('Enter');
+  await expect(apiRow).toBeFocused();
+  await expect(apiRow).toBeInViewport();
+  await page.getByRole('searchbox').fill('retry endpoint');
+  await expect(map.locator('[data-pr-key]')).toHaveCount(1);
+  await expect(map.locator('.connection')).toHaveCount(0);
+});
+
+test('uses dependency labels on directly linked PRs even without a shared ticket', async ({
+  page,
+}) => {
+  const snapshot = makeSnapshot();
+  const [api, web] = snapshot.pullRequests;
+  api!.labels = [{ name: 'Depends on FE', color: '000000', description: null }];
+  web!.references = [{ key: api!.key, relation: 'linked' }];
+  await page.route('**/api/snapshot', (route) => route.fulfill({ json: snapshot }));
+  await page.route('**/api/presets', (route) => route.fulfill({ json: { presets: [] } }));
+  await page.goto('/?layout=map');
+  await expect(page.getByRole('button', { name: 'Depends on acme/web-app#202' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Blocks acme/core-api#101' })).toBeVisible();
 });
