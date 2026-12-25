@@ -54,6 +54,72 @@ describe('snapshot-service & state machine', () => {
     };
   }
 
+  it('starts review requests before authored PRs finish and handles an early review failure', async () => {
+    const stateStore = await makeStateStore();
+    const tokenStore = makeTokenStore();
+    const started = Promise.withResolvers<void>();
+    const githubClient: GitHubClient = {
+      ...createGitHubClient({ tokenStore }),
+      async fetchAuthoredPulls() {
+        await started.promise;
+        return {
+          login: VIEWER_LOGIN,
+          pullRequests: [fixtureNoCiRollup],
+          rateLimit: null,
+          cost: 1,
+          warnings: [],
+        };
+      },
+      async fetchReviewQueue() {
+        started.resolve();
+        throw new Error('Review request search failed');
+      },
+      async fetchRepoPulls() {
+        return { pullRequests: [], rateLimit: null, cost: 1, warnings: [] };
+      },
+      async fetchPullFilesBatch() {
+        return { rateLimit: null, filesByKey: {} };
+      },
+    };
+    const service = createSnapshotService({ githubClient, tokenStore, stateStore });
+    const { snapshot } = await service.getSnapshot();
+    expect(snapshot.state).toBe('degraded');
+    expect(snapshot.pullRequests).toHaveLength(1);
+    expect(snapshot.warnings[0]?.code).toBe('review-queue-failed');
+  });
+
+  it('shows review requests immediately when they finish before authored PRs', async () => {
+    const stateStore = await makeStateStore();
+    const tokenStore = makeTokenStore();
+    const gate = Promise.withResolvers<void>();
+    const base = { rateLimit: null, cost: 1, warnings: [] };
+    const githubClient: GitHubClient = {
+      ...createGitHubClient({ tokenStore }),
+      async fetchAuthoredPulls() {
+        await gate.promise;
+        return { ...base, login: VIEWER_LOGIN, pullRequests: [fixtureNoCiRollup] };
+      },
+      async fetchReviewQueue() {
+        return { ...base, pullRequests: [fixtureDirectReviewRequest] };
+      },
+      async fetchRepoPulls() {
+        return { ...base, pullRequests: [] };
+      },
+      async fetchPullFilesBatch() {
+        return { rateLimit: null, filesByKey: {} };
+      },
+    };
+    const service = createSnapshotService({ githubClient, tokenStore, stateStore });
+    const first = await service.getSnapshot({ progressive: true });
+    expect(first.snapshot.viewer.login).toBe(VIEWER_LOGIN);
+    expect(first.snapshot.partial).toBe(true);
+    expect(first.snapshot.pullRequests).toHaveLength(1);
+    expect(first.snapshot.pullRequests[0]?.sources).toEqual(['review-requested']);
+    gate.resolve();
+    const final = await service.getSnapshot({ waitForInFlight: true });
+    expect(final.snapshot.pullRequests).toHaveLength(2);
+  });
+
   it('publishes cumulative PRs before draft and file checks without saving partial data', async () => {
     const stateStore = await makeStateStore();
     const tokenStore = makeTokenStore();
@@ -528,7 +594,9 @@ describe('snapshot-service & state machine', () => {
     });
 
     const result = await service.getSnapshot();
-    expect(fetchRepoPulls).toHaveBeenCalledWith('acme', 'docs');
+    expect(fetchRepoPulls).toHaveBeenCalledWith('acme', 'docs', {
+      knownPulls: new Map([[fixtureNoCiRollup.id, fixtureNoCiRollup]]),
+    });
     expect(result.snapshot.pullRequests).toHaveLength(2);
 
     const authored = result.snapshot.pullRequests.find((p) => p.number === 202);
@@ -647,7 +715,11 @@ describe('snapshot-service & state machine', () => {
     failDocsRepo = true;
     const degraded = await service.getSnapshot();
     expect(fetchRepoPulls).toHaveBeenCalledTimes(5);
-    expect(fetchRepoPulls).toHaveBeenLastCalledWith('acme', 'docs');
+    expect(fetchRepoPulls).toHaveBeenLastCalledWith(
+      'acme',
+      'docs',
+      expect.objectContaining({ knownPulls: expect.any(Map) }),
+    );
     expect(degraded.snapshot.state).toBe('degraded');
     // Cached PRs from acme/docs are preserved instead of vanishing
     expect(degraded.snapshot.pullRequests.some((p) => p.number === 901)).toBe(true);

@@ -366,25 +366,25 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
     let reviewFailed = false;
 
     try {
-      const authored = await deps.githubClient.fetchAuthoredPulls();
-      lastLogin = authored.login || lastLogin;
-      if (authored.rateLimit) {
-        lastGraphqlLimit = authored.rateLimit;
-      }
-      warnings.push(...authored.warnings);
-
+      let authoredPulls: RawPullRequest[] = [];
       let reviewPulls: RawPullRequest[] = [];
+      let previewVersion = 0;
+      const knownPulls = new Map<string, RawPullRequest>();
+
       async function publishPreview(repoPulls: RawPullRequest[] = []): Promise<void> {
         if (!previews) return;
-        const inputs = mergeRawPullRequests(authored.pullRequests, reviewPulls, repoPulls);
+        const version = ++previewVersion;
+        const inputs = mergeRawPullRequests(authoredPulls, reviewPulls, repoPulls);
         if (!inputs.length) return;
+        const viewerLogin = lastLogin || (await deps.tokenStore.getLogin());
         const normalized = await normalizePullRequests(inputs, {
-          viewerLogin: lastLogin,
+          viewerLogin,
           stateStore: deps.stateStore,
           nowMs: startMs,
           preview: true,
         });
         const triageMap = await deps.stateStore.getTriageMap().catch(() => ({}));
+        if (version !== previewVersion) return;
         const triaged = applyTriageToPullRequests(normalized.pullRequests, triageMap, {
           nowMs: startMs,
           pruneClosed: false,
@@ -393,7 +393,7 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
         previews.publish({
           partial: true,
           fetchedAt: new Date(startMs).toISOString(),
-          viewer: { login: lastLogin },
+          viewer: { login: viewerLogin },
           state: 'ready',
           counts: computeCounts(pullRequests),
           pullRequests,
@@ -403,21 +403,29 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
         });
       }
 
-      await publishPreview();
-      const canReuseReviewQueue =
-        !isManual &&
-        cachedReviewQueue !== null &&
-        startMs - cachedReviewQueue.fetchedAtMs < REVIEW_QUEUE_TTL_MS;
+      async function loadAuthored(): Promise<void> {
+        const authored = await deps.githubClient.fetchAuthoredPulls();
+        lastLogin = authored.login || lastLogin;
+        if (authored.rateLimit) lastGraphqlLimit = authored.rateLimit;
+        warnings.push(...authored.warnings);
+        authoredPulls = authored.pullRequests;
+        for (const pr of authoredPulls) knownPulls.set(pr.id, pr);
+        if (authoredPulls.length) await publishPreview();
+      }
 
-      if (canReuseReviewQueue && cachedReviewQueue) {
-        reviewPulls = cachedReviewQueue.pullRequests;
-        warnings.push(...cachedReviewQueue.warnings);
-      } else {
+      async function loadReviews(): Promise<void> {
+        if (
+          !isManual &&
+          cachedReviewQueue &&
+          startMs - cachedReviewQueue.fetchedAtMs < REVIEW_QUEUE_TTL_MS
+        ) {
+          reviewPulls = cachedReviewQueue.pullRequests;
+          warnings.push(...cachedReviewQueue.warnings);
+          return;
+        }
         try {
           const review = await deps.githubClient.fetchReviewQueue();
-          if (review.rateLimit) {
-            lastGraphqlLimit = review.rateLimit;
-          }
+          if (review.rateLimit) lastGraphqlLimit = review.rateLimit;
           reviewPulls = review.pullRequests;
           cachedReviewQueue = {
             fetchedAtMs: now(),
@@ -425,6 +433,7 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
             warnings: review.warnings,
           };
           warnings.push(...review.warnings);
+          for (const pr of reviewPulls) knownPulls.set(pr.id, pr);
         } catch (error) {
           if (error instanceof GitHubAuthError || error instanceof GitHubRateLimitError) {
             throw error;
@@ -435,16 +444,19 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
             code: 'review-queue-failed',
             message: `Review queue unavailable: ${msg}`,
           });
-          if (cachedReviewQueue) {
-            reviewPulls = cachedReviewQueue.pullRequests;
-          }
+          if (cachedReviewQueue) reviewPulls = cachedReviewQueue.pullRequests;
         }
+        if (reviewPulls.length) await publishPreview();
       }
 
-      if (reviewPulls.length) await publishPreview();
+      // Drain both requests before changing the lifecycle or accepting another refresh.
+      const results = await Promise.allSettled([loadAuthored(), loadReviews()]);
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason;
+      }
       const activeRepos = Array.from(
         new Set(
-          [...authored.pullRequests, ...reviewPulls]
+          [...authoredPulls, ...reviewPulls]
             .filter(isActivePullRequest)
             .map((pr) => pr.repository.nameWithOwner)
             .filter((name) => name.includes('/')),
@@ -471,7 +483,7 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
 
         if (staleRepos.length > 0) {
           const queue = [...staleRepos];
-          const concurrency = Math.min(2, queue.length);
+          const concurrency = Math.min(4, queue.length);
 
           async function runWorker(): Promise<void> {
             while (queue.length > 0) {
@@ -484,7 +496,7 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
                 continue;
               }
               try {
-                const res = await deps.githubClient.fetchRepoPulls!(owner, repo);
+                const res = await deps.githubClient.fetchRepoPulls!(owner, repo, { knownPulls });
                 if (res.rateLimit) {
                   lastGraphqlLimit = res.rateLimit;
                 }
@@ -497,6 +509,7 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
                 repoWarnings.push(...res.warnings);
               } catch (err) {
                 if (err instanceof GitHubAuthError || err instanceof GitHubRateLimitError) {
+                  queue.length = 0;
                   throw err;
                 }
                 repoPullsFailed = true;
@@ -519,14 +532,17 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
             }
           }
 
-          await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
+          const workers = await Promise.allSettled(Array.from({ length: concurrency }, runWorker));
+          for (const worker of workers) {
+            if (worker.status === 'rejected') throw worker.reason;
+          }
         }
 
         repoPulls.push(...collected);
         warnings.push(...repoWarnings);
       }
 
-      const merged = mergeRawPullRequests(authored.pullRequests, reviewPulls, repoPulls);
+      const merged = mergeRawPullRequests(authoredPulls, reviewPulls, repoPulls);
       const draftBehindByKey = new Map<string, boolean>();
       const uncachedDrafts: DraftBranchCompareItem[] = [];
 

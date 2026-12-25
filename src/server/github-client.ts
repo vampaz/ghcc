@@ -222,8 +222,8 @@ query ReviewQueue {
 ${PR_FIELDS_FRAGMENT}
 `;
 
-const REPO_PULLS_QUERY = `
-query RepoPulls($owner: String!, $repo: String!, $cursor: String, $first: Int = 12) {
+const REPO_PULL_IDS_QUERY = `
+query RepoPullIds($owner: String!, $repo: String!, $cursor: String, $first: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequests(
       states: OPEN
@@ -231,21 +231,20 @@ query RepoPulls($owner: String!, $repo: String!, $cursor: String, $first: Int = 
       after: $cursor
       orderBy: { field: UPDATED_AT, direction: DESC }
     ) {
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
-      nodes {
-        ...PrFields
-      }
+      pageInfo { hasNextPage endCursor }
+      nodes { id }
     }
   }
-  rateLimit {
-    limit
-    cost
-    remaining
-    resetAt
+  rateLimit { limit cost remaining resetAt }
+}
+`;
+
+const REPO_PULLS_QUERY = `
+query RepoPulls($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ...PrFields
   }
+  rateLimit { limit cost remaining resetAt }
 }
 ${PR_FIELDS_FRAGMENT}
 `;
@@ -662,6 +661,12 @@ interface GraphQLErrorItem {
   path?: Array<string | number>;
 }
 
+interface GraphQLResult<TData> {
+  data: TData;
+  warnings: SnapshotWarning[];
+  headerRateLimit: RateLimitBucket | null;
+}
+
 interface GraphQLRawResponse<TData> {
   data?: TData;
   errors?: GraphQLErrorItem[];
@@ -732,7 +737,7 @@ export interface GitHubClient {
   fetchRepoPulls(
     owner: string,
     repo: string,
-    options?: { maxPages?: number },
+    options?: { maxPages?: number; knownPulls?: ReadonlyMap<string, RawPullRequest> },
   ): Promise<ReviewQueueResult>;
   probeMergeability(
     owner: string,
@@ -1144,8 +1149,10 @@ const PULL_DETAIL_CACHE_TTL_MS = 30_000;
 const REPO_LABELS_CACHE_TTL_MS = 5 * 60_000;
 const CHECK_SUMMARY_CACHE_TTL_MS = 10 * 60_000;
 const CHECK_SUMMARY_CACHE_MAX = 50;
-const DEFAULT_REPO_PULLS_PAGE_SIZE = 12;
-const MIN_REPO_PULLS_PAGE_SIZE = 6;
+const REPO_PULL_BATCH_SIZE = 12;
+const MIN_REPO_PULL_BATCH_SIZE = 6;
+const REPO_PULL_WORKERS = 4;
+const MAX_REPO_REQUESTS = 6;
 const TRANSIENT_GRAPHQL_RE =
   /something went wrong while executing your query|timed?\s*out|bad gateway|service unavailable/i;
 
@@ -1202,11 +1209,7 @@ export function createGitHubClient(deps: GitHubClientDeps): GitHubClient {
     query: string,
     variables: Record<string, unknown> = {},
     options: { allowRetry?: boolean; strictErrors?: boolean } = {},
-  ): Promise<{
-    data: TData;
-    warnings: SnapshotWarning[];
-    headerRateLimit: RateLimitBucket | null;
-  }> {
+  ): Promise<GraphQLResult<TData>> {
     const token = await deps.tokenStore.getToken();
     const maxAttempts = options.allowRetry === false ? 1 : 2;
 
@@ -1305,6 +1308,43 @@ export function createGitHubClient(deps: GitHubClientDeps): GitHubClient {
     }
 
     throw new GitHubApiError('GitHub GraphQL request failed after retries', 502);
+  }
+
+  // All repositories share the same request budget, including ID lookups and smaller retries.
+  let repoGroup = new AbortController();
+  let repoSlots = MAX_REPO_REQUESTS;
+  const waiting: PromiseWithResolvers<void>[] = [];
+
+  async function queryRepo<T>(
+    signal: AbortSignal,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<GraphQLResult<T>> {
+    if (repoSlots > 0) {
+      repoSlots--;
+    } else {
+      const slot = Promise.withResolvers<void>();
+      waiting.push(slot);
+      await slot.promise;
+    }
+    try {
+      signal.throwIfAborted();
+      return await executeGraphql<T>(query, variables);
+    } catch (error) {
+      if (
+        !signal.aborted &&
+        (error instanceof GitHubAuthError || error instanceof GitHubRateLimitError)
+      ) {
+        // Stop queued and subsequent batches in this refresh, leaving future retries independent.
+        repoGroup.abort(error);
+        repoGroup = new AbortController();
+      }
+      throw error;
+    } finally {
+      const next = waiting.shift();
+      if (next) next.resolve();
+      else repoSlots++;
+    }
   }
 
   return {
@@ -1413,85 +1453,119 @@ export function createGitHubClient(deps: GitHubClientDeps): GitHubClient {
     async fetchRepoPulls(owner: string, repo: string, options = {}): Promise<ReviewQueueResult> {
       const safeOwner = validateRepoSegment(owner, 'owner');
       const safeRepo = validateRepoSegment(repo, 'repo');
-      let maxPages = options.maxPages ?? 12;
-      const pullRequests: RawPullRequest[] = [];
+      const signal = repoGroup.signal;
+      const maxPulls = (options.maxPages ?? 12) * REPO_PULL_BATCH_SIZE;
+      const ids = new Set<string>();
       const warnings: SnapshotWarning[] = [];
       let cursor: string | null = null;
       let rateLimit: RateLimitBucket | null = null;
       let totalCost = 0;
-      let pageSize = DEFAULT_REPO_PULLS_PAGE_SIZE;
 
-      interface RepoPullsData {
-        repository?: {
-          pullRequests: {
-            pageInfo: { hasNextPage: boolean; endCursor: string | null };
-            nodes: Array<RawPullRequest | null>;
-          };
-        } | null;
-        rateLimit?: {
-          limit: number;
-          cost: number;
-          remaining: number;
-          resetAt: string;
-        };
+      interface BatchData {
+        rateLimit?: RateLimitBucket & { cost: number };
       }
 
-      for (let page = 0; page < maxPages; page++) {
-        let res!: {
-          data: RepoPullsData;
-          warnings: SnapshotWarning[];
-          headerRateLimit: RateLimitBucket | null;
-        };
+      function recordResult(res: GraphQLResult<BatchData>): void {
+        warnings.push(...res.warnings);
+        totalCost += res.data.rateLimit?.cost ?? 0;
+        const limit = res.data.rateLimit ?? res.headerRateLimit;
+        if (
+          limit &&
+          (!rateLimit ||
+            limit.resetAt > rateLimit.resetAt ||
+            (limit.resetAt === rateLimit.resetAt && limit.remaining < rateLimit.remaining))
+        ) {
+          rateLimit = { remaining: limit.remaining, limit: limit.limit, resetAt: limit.resetAt };
+        }
+      }
 
-        while (true) {
+      interface PullIdPage {
+        pageInfo: { hasNextPage: boolean; endCursor: string | null };
+        nodes: Array<{ id: string } | null>;
+      }
+      interface RepoIdsData extends BatchData {
+        repository?: { pullRequests: PullIdPage } | null;
+      }
+
+      // Only the small ID list depends on cursors. Fetch the expensive fields by stable node ID.
+      for (let offset = 0; offset < maxPulls; offset += 100) {
+        const res: GraphQLResult<RepoIdsData> = await queryRepo(signal, REPO_PULL_IDS_QUERY, {
+          owner: safeOwner,
+          repo: safeRepo,
+          cursor,
+          first: Math.min(100, maxPulls - offset),
+        });
+        recordResult(res);
+        const connection = res.data.repository?.pullRequests;
+        if (!connection) break;
+        for (const node of connection.nodes) {
+          if (node) ids.add(node.id);
+        }
+        if (!connection.pageInfo.hasNextPage || !connection.pageInfo.endCursor) break;
+        cursor = connection.pageInfo.endCursor;
+      }
+
+      const details = new Map<string, RawPullRequest>();
+      const missing: string[] = [];
+      for (const id of ids) {
+        const known = options.knownPulls?.get(id);
+        if (known) details.set(id, known);
+        else missing.push(id);
+      }
+
+      interface PullBatchData extends BatchData {
+        nodes: Array<RawPullRequest | null>;
+      }
+
+      async function loadBatch(batch: string[]): Promise<void> {
+        try {
+          const res = await queryRepo<PullBatchData>(signal, REPO_PULLS_QUERY, { ids: batch });
+          recordResult(res);
+          for (const node of res.data.nodes) {
+            if (node) details.set(node.id, node);
+          }
+        } catch (error) {
+          if (!isTransientGraphqlError(error) || batch.length <= MIN_REPO_PULL_BATCH_SIZE) {
+            throw error;
+          }
+          await loadBatch(batch.slice(0, MIN_REPO_PULL_BATCH_SIZE));
+          await loadBatch(batch.slice(MIN_REPO_PULL_BATCH_SIZE));
+        }
+      }
+
+      let offset = 0;
+      async function runWorker(): Promise<void> {
+        while (offset < missing.length) {
+          const batch = missing.slice(offset, offset + REPO_PULL_BATCH_SIZE);
+          offset += REPO_PULL_BATCH_SIZE;
           try {
-            res = await executeGraphql<RepoPullsData>(REPO_PULLS_QUERY, {
-              owner: safeOwner,
-              repo: safeRepo,
-              cursor,
-              first: pageSize,
-            });
-            break;
+            await loadBatch(batch);
           } catch (error) {
-            if (isTransientGraphqlError(error) && pageSize > MIN_REPO_PULLS_PAGE_SIZE) {
-              pageSize = Math.max(MIN_REPO_PULLS_PAGE_SIZE, Math.floor(pageSize / 2));
-              maxPages = Math.min(24, maxPages * 2);
-              continue;
-            }
+            offset = missing.length;
             throw error;
           }
         }
-
-        warnings.push(...res.warnings);
-
-        if (res.data.rateLimit) {
-          rateLimit = {
-            remaining: res.data.rateLimit.remaining,
-            limit: res.data.rateLimit.limit,
-            resetAt: res.data.rateLimit.resetAt,
-          };
-          totalCost += res.data.rateLimit.cost ?? 0;
-        } else if (res.headerRateLimit) {
-          rateLimit = res.headerRateLimit;
-        }
-
-        const prConn = res.data.repository?.pullRequests;
-        if (!prConn) {
-          break;
-        }
-
-        for (const node of prConn.nodes) {
-          if (node) {
-            pullRequests.push(node);
-          }
-        }
-
-        if (!prConn.pageInfo.hasNextPage || !prConn.pageInfo.endCursor) {
-          break;
-        }
-        cursor = prConn.pageInfo.endCursor;
       }
-
+      const concurrency = Math.min(
+        REPO_PULL_WORKERS,
+        Math.ceil(missing.length / REPO_PULL_BATCH_SIZE),
+      );
+      const workers = await Promise.allSettled(Array.from({ length: concurrency }, runWorker));
+      signal.throwIfAborted();
+      for (const worker of workers) {
+        if (worker.status === 'rejected') throw worker.reason;
+      }
+      const pullRequests: RawPullRequest[] = [];
+      for (const id of ids) {
+        const pr = details.get(id);
+        if (pr) pullRequests.push(pr);
+      }
+      if (pullRequests.length !== ids.size && !warnings.length) {
+        warnings.push({
+          code: 'graphql-partial-error',
+          message: `Some PRs in ${safeOwner}/${safeRepo} were unavailable during refresh.`,
+        });
+      }
       return { pullRequests, rateLimit, warnings, cost: totalCost };
     },
 
@@ -1630,7 +1704,7 @@ export function createGitHubClient(deps: GitHubClientDeps): GitHubClient {
       }
 
       const queue = [...chunks];
-      const concurrency = Math.min(2, queue.length);
+      const concurrency = Math.min(4, queue.length);
 
       async function runWorker(): Promise<void> {
         while (queue.length > 0) {
@@ -1744,7 +1818,7 @@ export function createGitHubClient(deps: GitHubClientDeps): GitHubClient {
       }
 
       const queue = [...chunks];
-      const concurrency = Math.min(2, queue.length);
+      const concurrency = Math.min(3, queue.length);
 
       async function runWorker(): Promise<void> {
         while (queue.length > 0) {

@@ -1281,8 +1281,8 @@ describe('API routes (mocked fetch)', () => {
     expect(snapshotFetches).toBe(2);
   });
 
-  it('retries transient GitHub GraphQL timeouts with adaptive page shrink and caches repo labels and PR detail', async () => {
-    const repoPullFirstArgs: number[] = [];
+  it('retries transient GitHub GraphQL timeouts with smaller PR batches and caches repo labels and PR detail', async () => {
+    const repoBatchSizes: number[] = [];
     let repoLabelFetches = 0;
     let pullDetailFetches = 0;
 
@@ -1301,14 +1301,23 @@ describe('API routes (mocked fetch)', () => {
 
       const parsed = JSON.parse(String(init?.body ?? '{}')) as {
         query?: string;
-        variables?: { first?: number };
+        variables?: { ids?: string[] };
       };
 
+      if (parsed.query?.includes('query RepoPullIds')) {
+        const nodes = Array.from({ length: 12 }, (_, i) => ({ id: String(i + 1) }));
+        return jsonResponse({
+          data: {
+            repository: {
+              pullRequests: { nodes, pageInfo: { hasNextPage: false, endCursor: null } },
+            },
+          },
+        });
+      }
       if (parsed.query?.includes('query RepoPulls')) {
-        const firstArg = parsed.variables?.first ?? 0;
-        repoPullFirstArgs.push(firstArg);
-        // Simulate GitHub GraphQL timeout for first=12 (fails both executeGraphql attempts), succeeds when shrunk to first=6
-        if (firstArg >= 12) {
+        const ids = parsed.variables?.ids ?? [];
+        repoBatchSizes.push(ids.length);
+        if (ids.length >= 12) {
           return jsonResponse({
             data: null,
             errors: [
@@ -1321,12 +1330,7 @@ describe('API routes (mocked fetch)', () => {
         }
         return jsonResponse({
           data: {
-            repository: {
-              pullRequests: {
-                pageInfo: { hasNextPage: false, endCursor: null },
-                nodes: [fixtureNoCiRollup],
-              },
-            },
+            nodes: ids.map((id) => ({ ...fixtureNoCiRollup, id, number: Number(id) })),
           },
         });
       }
@@ -1373,15 +1377,16 @@ describe('API routes (mocked fetch)', () => {
 
     await setupRuntime(fetchFn);
 
-    // Snapshot recovers from GraphQL timeout on first=12 by shrinking RepoPulls to first=6
+    // Both halves of a timed-out batch must still be loaded.
     const snapRes = await getSnapshot(
       makeApiContext(new Request('http://127.0.0.1:4321/api/snapshot')),
     );
     expect(snapRes.status).toBe(200);
-    const snapBody = (await snapRes.json()) as { state: string; warnings: unknown[] };
+    const snapBody = (await snapRes.json()) as SnapshotResponse;
     expect(snapBody.state).toBe('ready');
     expect(snapBody.warnings).toHaveLength(0);
-    expect(repoPullFirstArgs).toEqual([12, 12, 6]);
+    expect(snapBody.pullRequests).toHaveLength(13);
+    expect(repoBatchSizes).toEqual([12, 12, 6, 6]);
 
     // Repo labels are cached across repeated requests
     await getRepoLabels(
