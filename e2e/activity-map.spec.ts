@@ -243,6 +243,13 @@ test('keeps dependency arrows attached to their PRs through layout changes', asy
   }
 
   await checkPositions();
+  const workerRows = map.locator('[data-pr-key^="acme/worker#"]');
+  await expect(workerRows.first()).toHaveAttribute('data-pr-key', 'acme/worker#303');
+  snapshot.pullRequests[3]!.updatedAt = '2026-11-24T11:30:00Z';
+  await page.route('**/api/refresh', (route) => route.fulfill({ json: snapshot }));
+  await page.getByRole('button', { name: 'Refresh pull requests' }).click();
+  await expect(workerRows.first()).toHaveAttribute('data-pr-key', 'acme/worker#304');
+  await checkPositions();
   const ports = await lines
     .locator('circle')
     .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));

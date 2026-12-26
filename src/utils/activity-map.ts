@@ -14,7 +14,7 @@ export function groupActivityPulls(pulls: PrView[], selection: RepoSelection) {
     repository,
     linked: !matchesRepoSelection(selection, repository),
     bases: Array.from(new Set(pulls.map((pr) => pr.baseRefName))),
-    pulls,
+    pulls: pulls.toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
   }));
 }
 

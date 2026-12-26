@@ -217,6 +217,35 @@ describe('DashboardApp', () => {
     vi.restoreAllMocks();
   });
 
+  it('orders Activity Map rows by last update without reordering the Action Queue', async () => {
+    const pulls = [
+      makePrView({ updatedAt: '2026-11-20T12:00:00Z' }),
+      makePrView({ key: 'acme/core-api#102', number: 102, updatedAt: '2026-11-24T08:00:00Z' }),
+      makePrView({ key: 'acme/core-api#103', number: 103, updatedAt: '2026-11-24T09:00:00Z' }),
+    ];
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async (input) =>
+        Response.json(
+          input === '/api/presets' ? { presets: [] } : makeSnapshot({ pullRequests: pulls }),
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    const wrapper = mountWithDeps(DashboardApp);
+    await flushPromises();
+
+    const toggle = wrapper.get('[aria-label="Activity map"]');
+    await toggle.trigger('click');
+    expect(
+      wrapper.findAll('.activity-map [data-pr-key]').map((row) => row.attributes('data-pr-key')),
+    ).toEqual(['acme/core-api#103', 'acme/core-api#102', 'acme/core-api#101']);
+    await toggle.trigger('click');
+    expect(
+      wrapper.findAll('.action-queue [data-pr-key]').map((row) => row.attributes('data-pr-key')),
+    ).toEqual(['acme/core-api#101', 'acme/core-api#102', 'acme/core-api#103']);
+    wrapper.unmount();
+  });
+
   it('renders KPI counts, keeps drafts collapsed by default, and filters via KPI tiles + repo breakdown', async () => {
     const snap = makeSnapshot();
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
